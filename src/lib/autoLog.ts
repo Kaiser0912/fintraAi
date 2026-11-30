@@ -22,6 +22,9 @@ interface PaymentNotificationsPlugin {
   getPending(): Promise<{ items: RawUpiNotification[] }>
   remove(o: { ids: string[] }): Promise<void>
   addListener(event: "captured", fn: (item: RawUpiNotification) => void): Promise<PluginListenerHandle>
+  getDiagnostics(): Promise<AutoLogDiagnostics>
+  rebind(): Promise<void>
+  rescan(): Promise<{ connected: boolean; kept: number }>
 }
 
 const PaymentNotifications = registerPlugin<PaymentNotificationsPlugin>("PaymentNotifications")
@@ -46,6 +49,44 @@ export async function autoLogEnabled(): Promise<boolean> {
 
 export async function openAutoLogSettings() {
   if (autoLogSupport() === "ready") await PaymentNotifications.openSettings()
+}
+
+/** Listener state and the last notifications seen: app, time, what happened. No content. */
+export interface AutoLogDiagnostics {
+  enabled: boolean
+  connected: boolean
+  connectedAt: number
+  disconnectedAt: number
+  defaultSms: string
+  queued: number
+  seen: { pkg: string; at: number; result: string }[]
+}
+
+/** null when the installed app predates diagnostics. */
+export async function autoLogDiagnostics(): Promise<AutoLogDiagnostics | null> {
+  if (autoLogSupport() !== "ready") return null
+  try {
+    return await PaymentNotifications.getDiagnostics()
+  } catch {
+    return null
+  }
+}
+
+export async function reconnectListener() {
+  if (autoLogSupport() !== "ready") return
+  try {
+    await PaymentNotifications.rebind()
+  } catch {}
+}
+
+/** Re-checks notifications in the shade (catches ones missed while disconnected). */
+export async function rescanShade(): Promise<{ connected: boolean; kept: number } | null> {
+  if (autoLogSupport() !== "ready") return null
+  try {
+    return await PaymentNotifications.rescan()
+  } catch {
+    return null
+  }
 }
 
 /** Everything captured, raw (Labs page). */

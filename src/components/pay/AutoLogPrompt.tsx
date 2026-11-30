@@ -12,6 +12,7 @@ import {
   forgetCaptured,
   matchesPending,
   onCaptured,
+  rescanShade,
 } from "@/lib/autoLog"
 import { loadPending } from "@/lib/payFlow"
 import type { CapturedPayment } from "@/lib/autoLog"
@@ -59,6 +60,7 @@ export function AutoLogPrompt() {
 
   const refresh = useCallback(async () => {
     const pending = loadPending()
+    await rescanShade()
     const list = await capturedPayments()
     // The payment Fintra handed off is confirmed by PendingPaymentPrompt.
     setQueue(pending ? list.filter((n) => !matchesPending(n, pending)) : list)
