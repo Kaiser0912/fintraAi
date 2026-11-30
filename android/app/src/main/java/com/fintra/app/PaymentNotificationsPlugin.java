@@ -28,6 +28,9 @@ import java.util.Set;
  *  getPending()     → { items: [{ id, pkg, title, text, postedAt }] }
  *  remove({ ids })  → drops handled items from the queue
  *  event "captured" → a new UPI notification while the app is open
+ *  getDiagnostics() → { connected, connectedAt, disconnectedAt, defaultSms, queued, seen: [{ pkg, at, result }] }
+ *  rebind()         → asks Android to reconnect the listener
+ *  rescan()         → { connected, kept } re-checks notifications in the shade
  */
 @CapacitorPlugin(name = "PaymentNotifications")
 public class PaymentNotificationsPlugin extends Plugin {
@@ -35,6 +38,40 @@ public class PaymentNotificationsPlugin extends Plugin {
     @Override
     public void load() {
         PaymentNotificationListener.activePlugin = this;
+        // Android often leaves the listener disconnected after an app update.
+        if (accessEnabled() && PaymentNotificationListener.instance == null) {
+            PaymentNotificationListener.requestRebindSafe(getContext());
+        }
+    }
+
+    private boolean accessEnabled() {
+        return NotificationManagerCompat.getEnabledListenerPackages(getContext()).contains(getContext().getPackageName());
+    }
+
+    @PluginMethod
+    public void getDiagnostics(PluginCall call) {
+        try {
+            JSObject ret = JSObject.fromJSONObject(PaymentNotificationListener.diagnostics(getContext()));
+            ret.put("enabled", accessEnabled());
+            call.resolve(ret);
+        } catch (JSONException e) {
+            call.reject("diagnostics failed: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void rebind(PluginCall call) {
+        PaymentNotificationListener.requestRebindSafe(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void rescan(PluginCall call) {
+        PaymentNotificationListener listener = PaymentNotificationListener.instance;
+        JSObject ret = new JSObject();
+        ret.put("connected", listener != null);
+        ret.put("kept", listener != null ? listener.rescanActive() : 0);
+        call.resolve(ret);
     }
 
     @Override

@@ -177,6 +177,16 @@ case "$got" in
       *"OTP"*) bad "an OTP notification was stored";;
       *) pass "OTP notification was not stored";;
     esac
+    diag=$(page_eval "Capacitor.nativePromise('PaymentNotifications','getDiagnostics',{}).then(d => JSON.stringify({ connected: d.connected, connectedAt: d.connectedAt > 0, seen: d.seen.map(s => s.result) }))")
+    case "$diag" in
+      *'connected\":true'*'otp-skipped'*) pass "diagnostics: listener connected, seen log records results ($diag)";;
+      *) bad "diagnostics incomplete (got: '${diag:-none}')";;
+    esac
+    fulldiag=$(page_eval "Capacitor.nativePromise('PaymentNotifications','getDiagnostics',{}).then(d => JSON.stringify(d))")
+    case "$fulldiag" in
+      *"RIYA"*|*"Riya"*|*"OTP for"*) bad "diagnostics leaked notification text";;
+      *) pass "diagnostics contain no notification text";;
+    esac
     ;;
   *)
     bad "payment notification was not captured (got: '${got:-none}')"
