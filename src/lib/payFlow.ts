@@ -123,7 +123,7 @@ export interface PendingPayment {
   /** When you left for the UPI app. */
   handedOffAt: number
   /** How it was handed off; a failed "quick" pay blocks that app. */
-  method?: "shop" | "quick" | "copy"
+  method?: "shop" | "quick" | "copy" | "app"
   appId?: string
   appLabel?: string
 }
@@ -171,7 +171,7 @@ async function failText(res: Response) {
 export async function createPendingPayment(draft: PayDraft): Promise<PendingPayment> {
   const total = draft.amount ?? 0
   const share = draft.split ? draft.split.share : total
-  const payeeName = draft.payeeName || draft.target.name || draft.target.upiId
+  const payeeName = draft.payeeName || draft.target.name || draft.target.upiId || "UPI payment"
   const body: Record<string, unknown> = {
     type: "expense",
     amount: share,
@@ -180,11 +180,14 @@ export async function createPendingPayment(draft: PayDraft): Promise<PendingPaym
     description: draft.purpose || payeeName,
     status: "pending",
     source: "upi",
-    payee: {
+  }
+  // App-first pay has no UPI ID yet (chosen in the UPI app).
+  if (draft.target.upiId) {
+    body.payee = {
       upiId: draft.target.upiId,
       name: payeeName,
       kind: draft.target.merchantCode && draft.target.merchantCode !== "0000" ? "merchant" : "personal",
-    },
+    }
   }
   if (draft.split) {
     body.paidAmount = total

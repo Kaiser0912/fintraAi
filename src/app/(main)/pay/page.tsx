@@ -4,6 +4,7 @@
 // or a typed UPI ID) and hands the payee to the next step.
 
 import { useCallback, useEffect, useRef, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { Camera, ImageUp, Keyboard, X } from "lucide-react"
 import { decodeCanvas, decodeImageFile } from "@/lib/qrDecode"
@@ -235,6 +236,12 @@ export default function ScanToPayPage() {
             Enter UPI ID
           </button>
         </div>
+      )}
+
+      {!manual && (
+        <Link href="/pay/start" className="text-center text-sm text-[var(--ink-3)] underline">
+          Paying a friend or small shop? Pay without scanning
+        </Link>
       )}
     </div>
   )

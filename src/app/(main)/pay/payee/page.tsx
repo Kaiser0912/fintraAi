@@ -34,6 +34,7 @@ export default function PayDetailsPage() {
   const [splitOn, setSplitOn] = useState(false)
   const [people, setPeople] = useState(2)
   const [shareText, setShareText] = useState<string | null>(null) // null = even split
+  const [payTo, setPayTo] = useState("") // app-first: optional "paying to"
 
   useEffect(() => {
     const d = loadPayDraft()
@@ -48,7 +49,9 @@ export default function PayDetailsPage() {
       setPeople(d.split.people)
       if (a && Math.abs(d.split.share * d.split.people - a) > 0.01) setShareText(String(d.split.share))
     }
+    if (d.appFirst && d.payeeName) setPayTo(d.payeeName)
     let cancelled = false
+    if (d.target.upiId)
     fetch(`/api/payees/suggest?upi=${encodeURIComponent(d.target.upiId)}`, { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((s: Suggest | null) => {
@@ -90,7 +93,8 @@ export default function PayDetailsPage() {
 
   const t = draft.target
   const merchant = looksLikeMerchant(t)
-  const displayName = suggest?.payee?.name ?? t.name ?? t.upiId
+  const appFirst = Boolean(draft.appFirst)
+  const displayName = appFirst ? payTo.trim() : (suggest?.payee?.name ?? t.name ?? t.upiId)
   const qrAmount = merchant ? t.amount : null
   const amountNum = Number(amount)
   const amountOk = Number.isFinite(amountNum) && amountNum > 0 && amountNum <= MAX_AMOUNT
@@ -106,7 +110,8 @@ export default function PayDetailsPage() {
     savePayDraft(draft.target, {
       amount: round2(amountNum),
       purpose: purpose.trim() || null,
-      payeeName: displayName,
+      payeeName: displayName || null,
+      appFirst: draft.appFirst,
       categoryId,
       categoryName: category?.name ?? null,
       split: splitOn ? { people, share: round2(share) } : null,
@@ -118,15 +123,35 @@ export default function PayDetailsPage() {
     <div className="mx-auto flex max-w-md flex-col gap-5 px-5 pb-28 pt-6">
       <header className="flex items-center gap-2">
         <button
-          onClick={() => router.replace("/pay")}
+          onClick={() => (appFirst ? router.back() : router.replace("/pay"))}
           className="flex min-h-10 items-center gap-1 rounded-full pr-3 text-sm text-[var(--ink-3)] hover:bg-[var(--surface-2)]"
         >
           <ArrowLeft className="ml-2 h-5 w-5" aria-hidden />
-          Scan again
+          {appFirst ? "Back" : "Scan again"}
         </button>
       </header>
 
+      {appFirst && (
+        <section className="space-y-2">
+          <h1 className="text-xl font-semibold text-[var(--ink)]">Pay</h1>
+          <p className="text-sm text-[var(--ink-3)]">
+            Enter the amount here, then pay in your UPI app: scan the QR or pick the person there.
+          </p>
+          <label className="block space-y-1 pt-2">
+            <span className="text-sm font-medium text-[var(--ink)]">Paying to (optional)</span>
+            <input
+              value={payTo}
+              onChange={(e) => setPayTo(e.target.value)}
+              placeholder="Riya, Sharma Kirana…"
+              maxLength={80}
+              className="w-full rounded-xl border border-[var(--hairline)] bg-transparent px-4 py-3 text-sm"
+            />
+          </label>
+        </section>
+      )}
+
       {/* Who */}
+      {!appFirst && (
       <section className="flex items-center gap-4 rounded-2xl border border-[var(--hairline)] p-4">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--ink-2)]">
           {merchant ? <Store className="h-5 w-5" /> : <User className="h-5 w-5" />}
@@ -145,6 +170,7 @@ export default function PayDetailsPage() {
           </p>
         </div>
       </section>
+      )}
 
       <form onSubmit={onContinue} className="flex flex-col gap-5">
         {/* Amount */}
@@ -291,8 +317,13 @@ export default function PayDetailsPage() {
           disabled={!canContinue}
           className="min-h-12 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-40"
         >
-          Continue to pay
+          {appFirst ? "Choose the UPI app" : "Continue to pay"}
         </button>
+        {appFirst && (
+          <Link href="/pay" className="text-center text-sm text-[var(--ink-3)] underline">
+            Paying a big shop? Scan its QR in Fintra instead
+          </Link>
+        )}
       </form>
     </div>
   )

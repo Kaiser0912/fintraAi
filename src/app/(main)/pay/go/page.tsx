@@ -33,7 +33,7 @@ import {
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
 
-type Mode = "shop" | "quick" | "id"
+type Mode = "shop" | "quick" | "id" | "app"
 
 export default function PayGoPage() {
   const router = useRouter()
@@ -74,7 +74,8 @@ export default function PayGoPage() {
       setMode("id")
       return
     }
-    if (looksLikeMerchant(d.target) && d.target.raw) setMode("shop")
+    if (d.appFirst) setMode("app")
+    else if (looksLikeMerchant(d.target) && d.target.raw) setMode("shop")
     else setMode(UPI_APPS.every((a) => b.includes(quickPayKey(a.id, fill))) ? "id" : "quick")
   }, [router])
 
@@ -82,7 +83,7 @@ export default function PayGoPage() {
 
   const t = draft.target
   const amount = draft.amount as number
-  const name = draft.payeeName || t.name || t.upiId
+  const name = draft.payeeName || t.name || t.upiId || ""
   const quickApps = UPI_APPS.filter((a) => !blocked.includes(quickPayKey(a.id, fillAmount)))
 
   function toggleFill(on: boolean) {
@@ -133,6 +134,13 @@ export default function PayGoPage() {
       if (!(await openUpiApp(app))) setManualApp(app.label)
     })
 
+  // App-first: open the UPI app's home screen; you scan or pick the person there.
+  const openForAppFirst = (app: UpiApp) =>
+    run(async () => {
+      await handOff({ method: "app", appId: app.id, appLabel: app.label })
+      if (!(await openUpiApp(app))) setManualApp(app.label)
+    })
+
   async function onCopy() {
     setCopied(await copyText(t.upiId))
   }
@@ -158,7 +166,7 @@ export default function PayGoPage() {
 
       <section className="rounded-2xl border border-[var(--hairline)] p-5 text-center">
         <p className="text-sm text-[var(--ink-3)]">Paying</p>
-        <p className="mt-1 truncate text-lg font-medium text-[var(--ink)]">{name}</p>
+        {name && <p className="mt-1 truncate text-lg font-medium text-[var(--ink)]">{name}</p>}
         <p className="tnum mt-2 text-4xl font-semibold text-[var(--ink)]">{inr(amount)}</p>
         <p className="mt-2 text-xs text-[var(--ink-3)]">
           {[draft.categoryName, draft.purpose !== draft.categoryName && draft.purpose, draft.split && `your share ${inr(draft.split.share)}`]
@@ -171,6 +179,35 @@ export default function PayGoPage() {
         <p role="alert" className="rounded-xl bg-[var(--neg-bg)] px-4 py-3 text-sm text-[var(--neg)]">
           {error}
         </p>
+      )}
+
+      {mode === "app" && (
+        <section className="space-y-3">
+          <div className="rounded-2xl border border-[var(--hairline)] p-4">
+            <p className="text-sm font-medium text-[var(--ink)]">Pay {inr(amount)} in your UPI app</p>
+            <p className="mt-1 text-xs text-[var(--ink-3)]">
+              It opens on its home screen. Scan the QR or pick the person there, pay {inr(amount)}, then come back to
+              Fintra to confirm.
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {UPI_APPS.map((app) => (
+                <button
+                  key={app.id}
+                  onClick={() => openForAppFirst(app)}
+                  disabled={busy}
+                  className="min-h-11 rounded-xl bg-[var(--brand)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
+                >
+                  {app.label}
+                </button>
+              ))}
+            </div>
+            {manualApp && (
+              <p role="status" className="mt-3 text-sm text-[var(--ink-2)]">
+                Open {manualApp} yourself, pay {inr(amount)}, then come back here.
+              </p>
+            )}
+          </div>
+        </section>
       )}
 
       {mode === "shop" && (
