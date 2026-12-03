@@ -35,12 +35,22 @@ const UPI_RE = /^[a-z0-9._-]{2,255}@[a-z0-9]{2,64}$/i
 
 function buildQuery(upiId: string, name: string, amount: string, note: string, withAmount: boolean) {
   const q = new URLSearchParams({ pa: upiId.trim(), pn: name.trim() || "Fintra test", cu: "INR" })
-  if (withAmount && amount) q.set("am", Number(amount).toFixed(2))
+  // Same format as the pay screen: "1" for whole rupees, "1.50" otherwise.
+  const n = Number(amount)
+  if (withAmount && amount && Number.isFinite(n)) q.set("am", Number.isInteger(n) ? String(n) : n.toFixed(2))
   if (note.trim()) q.set("tn", note.trim())
   return q.toString()
 }
 
 /** The exact query from a scanned UPI QR (keeps mc, tr, sign… that verified merchants include). */
+/** The QR's query with the amount taken out; every other field kept byte for byte. */
+function withoutAmount(query: string): string {
+  return query
+    .split("&")
+    .filter((part) => !/^am=/i.test(part))
+    .join("&")
+}
+
 function qrQuery(raw: string): string | null {
   const t = raw.trim()
   if (!t.toLowerCase().startsWith("upi://pay?")) return null
@@ -89,7 +99,7 @@ export default function UpiTestPage() {
       .filter(([, s]) => s)
       .map(([k, s]) => {
         const [w, t, app, am] = k.split("|")
-        return `| ${w} | ${t === "merchant" ? "Shop" : t === "qr" ? "Shop QR (exact)" : "Friend"} | ${APPS.find((a) => a.id === app)?.label ?? app} | ${am === "amount" ? "pre-filled" : "typed in app"} | ${STATUS_LABEL[s as Exclude<Status, "">]} |`
+        return `| ${w} | ${t === "merchant" ? "Shop" : t === "qr" ? "Shop QR" : "Friend"} | ${APPS.find((a) => a.id === app)?.label ?? app} | ${t === "qr" ? (am === "amount" ? "as scanned" : "amount removed") : am === "amount" ? "pre-filled" : "typed in app"} | ${STATUS_LABEL[s as Exclude<Status, "">]} |`
       })
     return ["| Opened from | Payee | App | Amount | Result |", "|---|---|---|---|---|", ...rows].join("\n")
   }, [results])
@@ -171,7 +181,7 @@ export default function UpiTestPage() {
               APPS.map((app) => (
                 <div key={app.id} className="rounded-xl border border-[var(--hairline)] p-3">
                   <p className="mb-2 text-sm font-medium text-[var(--ink)]">{app.label}</p>
-                  {[true, false].map((withAmount) => {
+                  {[false, true].map((withAmount) => {
                     const k = key(t, app.id, withAmount)
                     const href = linkFor(app, buildQuery(payees[t].upi, payees[t].name, amount, note, withAmount), where === "Fintra app")
                     return (
@@ -205,8 +215,8 @@ export default function UpiTestPage() {
         <h2 className="text-lg font-semibold text-[var(--ink)]">Pay a shop&apos;s QR exactly as scanned</h2>
         <p className="text-sm text-[var(--ink-2)]">
           Real shop QRs carry verified merchant details that a rebuilt link drops. Scan a shop&apos;s QR with Google Lens
-          (or any QR reader), copy the text that starts with <code>upi://pay?</code>, and paste it here. The amount is
-          whatever the QR has (you type it in the UPI app if it has none).
+          (or any QR reader), copy the text that starts with <code>upi://pay?</code>, and paste it here. &quot;Type amount in app&quot; takes
+          the QR&apos;s amount out (every other field stays as scanned); &quot;as scanned&quot; sends it unchanged.
         </p>
         <textarea
           className="min-h-20 w-full rounded-lg border border-[var(--hairline)] bg-transparent px-3 py-2 text-xs"
@@ -220,30 +230,36 @@ export default function UpiTestPage() {
           <p className="text-xs text-[var(--neg)]">Paste the full text starting with upi://pay?</p>
         )}
         {qrQuery(qrText) &&
-          APPS.map((app) => {
-            const k = key("qr", app.id, false)
-            return (
-              <div key={app.id} className="flex flex-wrap items-center gap-2 rounded-xl border border-[var(--hairline)] p-3">
-                <span className="min-w-28 text-sm font-medium text-[var(--ink)]">{app.label}</span>
-                <a
-                  href={linkFor(app, qrQuery(qrText) as string, where === "Fintra app")}
-                  className="rounded-lg bg-[var(--accent,#2e5f4c)] px-3 py-2 text-sm font-medium text-white"
-                >
-                  Pay this QR
-                </a>
-                <select
-                  className="rounded-lg border border-[var(--hairline)] bg-transparent px-2 py-2 text-sm"
-                  value={results[k] ?? ""}
-                  onChange={(e) => setResults({ ...results, [k]: e.target.value as Status })}
-                >
-                  <option value="">Result…</option>
-                  {Object.entries(STATUS_LABEL).map(([v, l]) => (
-                    <option key={v} value={v}>{l}</option>
-                  ))}
-                </select>
-              </div>
-            )
-          })}
+          APPS.map((app) => (
+            <div key={app.id} className="rounded-xl border border-[var(--hairline)] p-3">
+              <p className="mb-2 text-sm font-medium text-[var(--ink)]">{app.label}</p>
+              {/* false = amount taken out (type it in the app), true = exactly as scanned */}
+              {[false, true].map((asScanned) => {
+                const k = key("qr", app.id, asScanned)
+                const query = qrQuery(qrText) as string
+                return (
+                  <div key={String(asScanned)} className="mb-2 flex flex-wrap items-center gap-2">
+                    <a
+                      href={linkFor(app, asScanned ? query : withoutAmount(query), where === "Fintra app")}
+                      className="rounded-lg bg-[var(--accent,#2e5f4c)] px-3 py-2 text-sm font-medium text-white"
+                    >
+                      {asScanned ? "Pay this QR as scanned" : "Pay this QR (type amount in app)"}
+                    </a>
+                    <select
+                      className="rounded-lg border border-[var(--hairline)] bg-transparent px-2 py-2 text-sm"
+                      value={results[k] ?? ""}
+                      onChange={(e) => setResults({ ...results, [k]: e.target.value as Status })}
+                    >
+                      <option value="">Result…</option>
+                      {Object.entries(STATUS_LABEL).map(([v, l]) => (
+                        <option key={v} value={v}>{l}</option>
+                      ))}
+                    </select>
+                  </div>
+                )
+              })}
+            </div>
+          ))}
       </section>
 
       <section className="space-y-2">
