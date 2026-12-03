@@ -74,8 +74,16 @@ export interface PayDraft {
   categoryName?: string | null
   /** Split with friends: you pay the whole bill, your share is what counts. */
   split?: { people: number; share: number } | null
+  /**
+   * App-first pay: no QR in Fintra. You pick the UPI app and scan or choose the
+   * person there (payments the UPI app starts itself aren't refused).
+   */
+  appFirst?: boolean
   createdAt: number
 }
+
+/** Placeholder target for app-first pay (the payee is chosen in the UPI app). */
+export const NO_TARGET: UpiTarget = { upiId: "", name: null, amount: null, note: null, merchantCode: null, raw: null }
 
 export type PayDetails = Omit<PayDraft, "target" | "createdAt">
 
