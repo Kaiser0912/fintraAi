@@ -1,5 +1,6 @@
 package com.fintra.app;
 
+import android.Manifest;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.os.Build;
@@ -12,7 +13,10 @@ import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -31,8 +35,16 @@ import java.util.Set;
  *  getDiagnostics() → { connected, connectedAt, disconnectedAt, defaultSms, queued, seen: [{ pkg, at, result }] }
  *  rebind()         → asks Android to reconnect the listener
  *  rescan()         → { connected, kept } re-checks notifications in the shade
+ *  smsStatus()      → { granted, lastScan }  bank SMS reading allowed?
+ *  requestSms()     → { granted } asks for SMS permission (then scans the inbox)
+ *  scanSms()        → { granted, kept } reads new bank SMS from the inbox
  */
-@CapacitorPlugin(name = "PaymentNotifications")
+@CapacitorPlugin(
+    name = "PaymentNotifications",
+    permissions = {
+        @Permission(alias = "sms", strings = { Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS })
+    }
+)
 public class PaymentNotificationsPlugin extends Plugin {
 
     @Override
@@ -48,11 +60,51 @@ public class PaymentNotificationsPlugin extends Plugin {
         return NotificationManagerCompat.getEnabledListenerPackages(getContext()).contains(getContext().getPackageName());
     }
 
+    private boolean smsGranted() {
+        return getPermissionState("sms") == PermissionState.GRANTED;
+    }
+
+    @PluginMethod
+    public void smsStatus(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", smsGranted());
+        ret.put("lastScan", BankSms.lastScan(getContext()));
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestSms(PluginCall call) {
+        if (smsGranted()) {
+            smsPermissionResult(call);
+            return;
+        }
+        requestPermissionForAlias("sms", call, "smsPermissionResult");
+    }
+
+    @PermissionCallback
+    private void smsPermissionResult(PluginCall call) {
+        boolean granted = smsGranted();
+        if (granted) BankSms.scanInbox(getContext());
+        JSObject ret = new JSObject();
+        ret.put("granted", granted);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void scanSms(PluginCall call) {
+        JSObject ret = new JSObject();
+        boolean granted = smsGranted();
+        ret.put("granted", granted);
+        ret.put("kept", granted ? Math.max(0, BankSms.scanInbox(getContext())) : 0);
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void getDiagnostics(PluginCall call) {
         try {
             JSObject ret = JSObject.fromJSONObject(PaymentNotificationListener.diagnostics(getContext()));
             ret.put("enabled", accessEnabled());
+            ret.put("smsGranted", smsGranted());
             call.resolve(ret);
         } catch (JSONException e) {
             call.reject("diagnostics failed: " + e.getMessage());

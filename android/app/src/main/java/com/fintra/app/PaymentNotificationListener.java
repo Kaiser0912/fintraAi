@@ -39,6 +39,8 @@ public class PaymentNotificationListener extends NotificationListenerService {
     static final String PREFS = "fintra_upi_notifications";
     static final String KEY_QUEUE = "queue";
     static final String KEY_SEEN = "seen";
+    static final String KEY_HANDLED = "handled";
+    private static final int MAX_HANDLED = 300;
     static final String KEY_CONNECTED_AT = "connectedAt";
     static final String KEY_DISCONNECTED_AT = "disconnectedAt";
     private static final int MAX_QUEUE = 50;
@@ -243,6 +245,7 @@ public class PaymentNotificationListener extends NotificationListenerService {
         d.put("defaultSms", defaultSmsPackage(ctx));
         d.put("seen", readArray(ctx, KEY_SEEN));
         d.put("queued", readQueue(ctx).length());
+        d.put("smsLastScan", BankSms.lastScan(ctx));
         return d;
     }
 
@@ -252,6 +255,11 @@ public class PaymentNotificationListener extends NotificationListenerService {
     static synchronized boolean enqueue(Context ctx, JSONObject item) throws JSONException {
         JSONArray queue = readQueue(ctx);
         String id = item.getString("id");
+        // Already logged or skipped: an inbox re-scan or a re-posted notification brings it back.
+        JSONArray handled = readArray(ctx, KEY_HANDLED);
+        for (int i = 0; i < handled.length(); i++) {
+            if (id.equals(handled.optString(i))) return false;
+        }
         for (int i = 0; i < queue.length(); i++) {
             if (id.equals(queue.getJSONObject(i).optString("id"))) return false;
         }
@@ -265,7 +273,7 @@ public class PaymentNotificationListener extends NotificationListenerService {
         return readArray(ctx, KEY_QUEUE);
     }
 
-    private static JSONArray readArray(Context ctx, String key) {
+    static JSONArray readArray(Context ctx, String key) {
         try {
             return new JSONArray(prefs(ctx).getString(key, "[]"));
         } catch (JSONException e) {
@@ -281,7 +289,10 @@ public class PaymentNotificationListener extends NotificationListenerService {
             JSONObject o = queue.optJSONObject(i);
             if (o != null && !ids.contains(o.optString("id"))) kept.put(o);
         }
-        prefs(ctx).edit().putString(KEY_QUEUE, kept.toString()).apply();
+        JSONArray handled = readArray(ctx, KEY_HANDLED);
+        for (String id : ids) handled.put(id);
+        while (handled.length() > MAX_HANDLED) handled.remove(0);
+        prefs(ctx).edit().putString(KEY_QUEUE, kept.toString()).putString(KEY_HANDLED, handled.toString()).apply();
     }
 
     private static SharedPreferences prefs(Context ctx) {

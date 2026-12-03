@@ -104,6 +104,32 @@ export function openQuickPay(
   else window.location.href = `upi://pay?${query}`
 }
 
+// ─── Recently logged (no second "Log it?" for the same payment) ──────────────
+// A payment confirmed in Fintra can still produce a bank SMS a minute later.
+
+const RECENT_KEY = "fintra-recent-logged"
+
+export function addRecentLogged(amount: number) {
+  try {
+    const now = Date.now()
+    const list = (JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as { amount: number; at: number }[]).filter(
+      (r) => now - r.at < 60 * 60_000
+    )
+    list.push({ amount, at: now })
+    localStorage.setItem(RECENT_KEY, JSON.stringify(list))
+  } catch {}
+}
+
+/** A captured payment that matches one just logged in Fintra (same amount, within ±30 minutes). */
+export function wasJustLogged(amount: number, postedAt: number): boolean {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) ?? "[]") as { amount: number; at: number }[]
+    return list.some((r) => Math.abs(r.amount - amount) < 0.005 && Math.abs(r.at - postedAt) < 30 * 60_000)
+  } catch {
+    return false
+  }
+}
+
 /** Set when a hand-off failed, so the pay screen opens on the fallback. */
 export const PAY_FALLBACK_KEY = "fintra-pay-fallback"
 
@@ -124,6 +150,8 @@ export interface PendingPayment {
   handedOffAt: number
   /** How it was handed off; a failed "quick" pay blocks that app. */
   method?: "shop" | "quick" | "copy" | "app"
+  /** App-first with no name or purpose: take the payee's name from the bank SMS. */
+  nameFromBank?: boolean
   appId?: string
   appLabel?: string
 }
@@ -202,7 +230,16 @@ export async function createPendingPayment(draft: PayDraft): Promise<PendingPaym
   })
   if (!res.ok) throw new Error(await failText(res))
   const tx = (await res.json()) as { id: string }
-  return { txId: tx.id, upiId: draft.target.upiId, amount: total, share, payeeName, categoryName: draft.categoryName ?? null, handedOffAt: Date.now() }
+  return {
+    txId: tx.id,
+    upiId: draft.target.upiId,
+    amount: total,
+    share,
+    payeeName,
+    categoryName: draft.categoryName ?? null,
+    handedOffAt: Date.now(),
+    nameFromBank: Boolean(draft.appFirst && !draft.purpose && !draft.payeeName),
+  }
 }
 
 export async function markPaid(txId: string) {

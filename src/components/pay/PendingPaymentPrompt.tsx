@@ -11,6 +11,7 @@ import {
   deletePayment,
   loadPending,
   markPaid,
+  addRecentLogged,
   setQuickPayBlocked,
   type PendingPayment,
 } from "@/lib/payFlow"
@@ -40,6 +41,7 @@ export function PendingPaymentPrompt() {
   const confirm = useCallback(
     async (p: PendingPayment) => {
       await markPaid(p.txId)
+      addRecentLogged(p.amount)
       try {
         sessionStorage.setItem(PAY_DONE_KEY, JSON.stringify(p))
       } catch {}
@@ -59,6 +61,16 @@ export function PendingPaymentPrompt() {
       if (cancelled) return
       if (notice) {
         try {
+          // App-first with no name: the bank SMS / UPI notification says who was paid.
+          const bankName = notice.payee ?? notice.upiId
+          if (p.nameFromBank && bankName) {
+            await fetch(`/api/transactions/${p.txId}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ description: bankName }),
+            }).catch(() => {})
+            p = { ...p, payeeName: bankName }
+          }
           await confirm(p)
           await forgetCaptured(notice.ids)
           return
