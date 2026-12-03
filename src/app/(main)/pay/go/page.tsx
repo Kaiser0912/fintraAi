@@ -17,6 +17,9 @@ import {
   UPI_APPS,
   clearQuickPayBlocked,
   copyText,
+  fillAmountPref,
+  quickPayKey,
+  setFillAmountPref,
   createPendingPayment,
   loadPending,
   openQuickPay,
@@ -42,6 +45,7 @@ export default function PayGoPage() {
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [manualApp, setManualApp] = useState<string | null>(null)
+  const [fillAmount, setFillAmount] = useState(false)
 
   useEffect(() => {
     const d = loadPayDraft()
@@ -52,6 +56,8 @@ export default function PayGoPage() {
     setDraft(d)
     const b = quickPayBlocked()
     setBlocked(b)
+    const fill = fillAmountPref()
+    setFillAmount(fill)
 
     // Coming back after a failed hand-off: open on the copy-the-UPI-ID way.
     let fallback: string | null = null
@@ -63,13 +69,13 @@ export default function PayGoPage() {
       setFallbackNote(
         fallback === "shop"
           ? "The shop's QR didn't go through. Pay with the UPI ID instead:"
-          : `${fallback} refused the pre-filled payment (UPI rules for personal IDs and small shops). Pay inside the app instead:`
+          : `${fallback} refused the payment (UPI rules for personal IDs and small shops). Pay inside the app instead:`
       )
       setMode("id")
       return
     }
     if (looksLikeMerchant(d.target) && d.target.raw) setMode("shop")
-    else setMode(UPI_APPS.every((a) => b.includes(a.id)) ? "id" : "quick")
+    else setMode(UPI_APPS.every((a) => b.includes(quickPayKey(a.id, fill))) ? "id" : "quick")
   }, [router])
 
   if (!draft) return <div className="mx-auto max-w-md px-5 pt-6" />
@@ -77,7 +83,12 @@ export default function PayGoPage() {
   const t = draft.target
   const amount = draft.amount as number
   const name = draft.payeeName || t.name || t.upiId
-  const quickApps = UPI_APPS.filter((a) => !blocked.includes(a.id))
+  const quickApps = UPI_APPS.filter((a) => !blocked.includes(quickPayKey(a.id, fillAmount)))
+
+  function toggleFill(on: boolean) {
+    setFillAmount(on)
+    setFillAmountPref(on)
+  }
 
   /** Saves the pending payment once; later taps reuse it. */
   async function handOff(how: Pick<PendingPayment, "method" | "appId" | "appLabel">) {
@@ -105,13 +116,14 @@ export default function PayGoPage() {
   const payShop = () =>
     run(async () => {
       await handOff({ method: "shop" })
-      openShopQr(t.raw as string, amount)
+      // Switch off: the QR goes exactly as scanned; you type the amount if it has none.
+      openShopQr(t.raw as string, fillAmount ? amount : undefined)
     })
 
   const quickPay = (app: UpiApp) =>
     run(async () => {
-      await handOff({ method: "quick", appId: app.id, appLabel: app.label })
-      openQuickPay(app, { upiId: t.upiId, name, amount, note: draft.purpose })
+      await handOff({ method: "quick", appId: quickPayKey(app.id, fillAmount), appLabel: app.label })
+      openQuickPay(app, { upiId: t.upiId, name, amount, note: draft.purpose }, fillAmount)
     })
 
   const openApp = (app: UpiApp) =>
@@ -171,6 +183,7 @@ export default function PayGoPage() {
             Pay in your UPI app
             <ExternalLink className="h-4 w-4" aria-hidden />
           </button>
+          <FillAmountSwitch on={fillAmount} onChange={toggleFill} amount={inr(amount)} />
           <button onClick={() => setMode("id")} className="text-sm text-[var(--ink-3)] underline">
             Didn&apos;t work? Pay with the UPI ID instead
           </button>
@@ -182,12 +195,17 @@ export default function PayGoPage() {
           <div className="rounded-2xl border border-[var(--hairline)] p-4">
             <p className="flex items-center gap-2 text-sm font-medium text-[var(--ink)]">
               <Zap className="h-4 w-4" aria-hidden />
-              Pay with the amount filled in
+              {fillAmount ? "Pay with the amount filled in" : "Open the app with the payee filled in"}
             </p>
             <p className="mt-1 text-xs text-[var(--ink-3)]">
-              Opens the app with {name} and {inr(amount)} ready. Some apps refuse this for personal UPI IDs; if yours
-              does, no money moves and Fintra switches to the other way.
+              {fillAmount
+                ? `Opens the app with ${name} and ${inr(amount)} ready.`
+                : `Opens the app with ${name} ready; type ${inr(amount)} there yourself.`}{" "}
+              If the app refuses, no money moves and Fintra switches to the other way.
             </p>
+            <div className="mt-3">
+              <FillAmountSwitch on={fillAmount} onChange={toggleFill} amount={inr(amount)} />
+            </div>
             <div className="mt-3 grid grid-cols-2 gap-2">
               {quickApps.map((app) => (
                 <button
@@ -271,5 +289,24 @@ export default function PayGoPage() {
         When you come back, Fintra asks if the payment went through before logging it.
       </p>
     </div>
+  )
+}
+
+function FillAmountSwitch({ on, onChange, amount }: { on: boolean; onChange: (on: boolean) => void; amount: string }) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
+      <span className="text-[var(--ink-2)]">
+        Fill in the amount ({amount})
+        <span className="block text-xs text-[var(--ink-3)]">
+          {on ? "The app opens with the amount typed in." : "Off: you type the amount in the app."}
+        </span>
+      </span>
+      <input
+        type="checkbox"
+        checked={on}
+        onChange={(e) => onChange(e.target.checked)}
+        className="h-5 w-5 shrink-0 accent-[var(--brand)]"
+      />
+    </label>
   )
 }

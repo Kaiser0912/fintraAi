@@ -61,9 +61,41 @@ export function upiAmount(n: number): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(2)
 }
 
-/** Hands the UPI app a payment with payee and amount filled in. */
-export function openQuickPay(app: UpiApp, p: { upiId: string; name: string; amount: number; note?: string | null }) {
-  const q = new URLSearchParams({ pa: p.upiId, pn: p.name.slice(0, 50), am: upiAmount(p.amount), cu: "INR" })
+// "Fill in the amount": off by default. Off = only the payee goes to the UPI
+// app and you type the amount there (an experiment: some apps may treat that
+// differently from a pre-filled payment).
+const FILL_AMOUNT_KEY = "fintra-pay-fill-amount"
+
+export function fillAmountPref(): boolean {
+  try {
+    return localStorage.getItem(FILL_AMOUNT_KEY) === "1"
+  } catch {
+    return false
+  }
+}
+
+export function setFillAmountPref(on: boolean) {
+  try {
+    localStorage.setItem(FILL_AMOUNT_KEY, on ? "1" : "0")
+  } catch {}
+}
+
+/** Key for the refused-apps memory: with-amount and payee-only are tracked apart. */
+export function quickPayKey(appId: string, withAmount: boolean): string {
+  return withAmount ? appId : `${appId}:payee-only`
+}
+
+/**
+ * Hands the UPI app a payment with the payee filled in, and the amount too
+ * when `withAmount` is set.
+ */
+export function openQuickPay(
+  app: UpiApp,
+  p: { upiId: string; name: string; amount: number; note?: string | null },
+  withAmount = true
+) {
+  const q = new URLSearchParams({ pa: p.upiId, pn: p.name.slice(0, 50), cu: "INR" })
+  if (withAmount) q.set("am", upiAmount(p.amount))
   if (p.note) q.set("tn", p.note.slice(0, 50))
   const query = q.toString()
   if (isNativeApp()) window.location.href = `${app.scheme}?${query}`
