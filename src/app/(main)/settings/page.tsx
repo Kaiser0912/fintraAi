@@ -65,7 +65,7 @@ export default function SettingsPage() {
               Open
             </Link>
           </Row>
-          <Row title="Auto-log diagnostics" desc="Is the listener connected, what it saw, and how Fintra read it.">
+          <Row title="Bank SMS diagnostics" desc="What bank SMS auto-log looked at, and how Fintra read it.">
             <Link
               href="/labs/notifications"
               className="inline-flex min-h-11 items-center rounded-lg border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-2)]"

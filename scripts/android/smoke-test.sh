@@ -136,73 +136,18 @@ case "$loc" in
   *) info "live site has no intent hand-off yet (redirect: '${loc:-none}'); skipping";;
 esac
 
-echo "== auto-log UPI payments (notification listener)"
-# Debug builds also accept notifications posted from adb (com.android.shell).
-adb shell cmd notification allow_listener "$PKG/$PKG.PaymentNotificationListener" >/dev/null 2>&1
-sleep 3
-enabled=$(page_eval "Capacitor.nativePromise('PaymentNotifications','isEnabled',{}).then(r => r.enabled)")
-case "$enabled" in
-  true) pass "Notification access can be turned on for Fintra";;
-  *) bad "PaymentNotifications.isEnabled did not report true (got: '${enabled:-none}')";;
-esac
-info "app pid before post: $(adb shell pidof $PKG 2>/dev/null)"
-# One string: adb shell re-splits separate arguments on spaces.
-adb shell "cmd notification post -S bigtext -t 'Rs 150 paid to Riya' fintra_smoke 'Payment successful'" >/dev/null 2>&1
-sleep 3
-info "app pid after post: $(adb shell pidof $PKG 2>/dev/null)"
-info "listener: $(adb shell dumpsys notification 2>/dev/null | grep -m1 -o "$PKG/$PKG.PaymentNotificationListener[^ ]*" || echo 'not listed')"
-# The queue is stored on the phone; bring Fintra back to read it.
-adb shell am start -n "$PKG/.MainActivity" >/dev/null 2>&1
-wait_for_url "fintra" 30 >/dev/null
-got=""
-for i in $(seq 1 20); do
-  got=$(page_eval "Capacitor.nativePromise('PaymentNotifications','getPending',{}).then(r => JSON.stringify(r.items))")
-  case "$got" in *"paid to Riya"*) break;; esac
-  sleep 1
-done
-shot 6a-autolog
-case "$got" in
-  *"paid to Riya"*)
-    pass "captured a payment notification ($got)"
-    # Bank-SMS style text with a multi-line body, and an OTP that must never be kept.
-    adb shell "cmd notification post -S bigtext -t 'VM-HDFCBK' fintra_sms 'Sent Rs.1.00 From HDFC Bank A/C *1234 To RIYA KUMAR On 27/11/26 Ref 432112345678'" >/dev/null 2>&1
-    adb shell "cmd notification post -S bigtext -t 'VM-HDFCBK' fintra_otp '123456 is the OTP for txn of INR 500.00 at AMAZON. Do not share OTP'" >/dev/null 2>&1
-    sleep 4
-    got2=$(page_eval "Capacitor.nativePromise('PaymentNotifications','getPending',{}).then(r => JSON.stringify(r.items))")
-    case "$got2" in
-      *"To RIYA KUMAR"*) pass "captured a bank-SMS style notification";;
-      *) bad "bank-SMS style notification not captured (got: '${got2:-none}')";;
-    esac
-    case "$got2" in
-      *"OTP"*) bad "an OTP notification was stored";;
-      *) pass "OTP notification was not stored";;
-    esac
-    diag=$(page_eval "Capacitor.nativePromise('PaymentNotifications','getDiagnostics',{}).then(d => JSON.stringify({ connected: d.connected, connectedAt: d.connectedAt > 0, seen: d.seen.map(s => s.result) }))")
-    case "$diag" in
-      *'connected\":true'*'otp-skipped'*) pass "diagnostics: listener connected, seen log records results ($diag)";;
-      *) bad "diagnostics incomplete (got: '${diag:-none}')";;
-    esac
-    fulldiag=$(page_eval "Capacitor.nativePromise('PaymentNotifications','getDiagnostics',{}).then(d => JSON.stringify(d))")
-    case "$fulldiag" in
-      *"RIYA"*|*"Riya"*|*"OTP for"*) bad "diagnostics leaked notification text";;
-      *) pass "diagnostics contain no notification text";;
-    esac
-    ;;
-  *)
-    bad "payment notification was not captured (got: '${got:-none}')"
-    info "top: $(top_activity)"
-    info "raw eval: $(forward_devtools && $CDP eval "Capacitor.nativePromise('PaymentNotifications','getPending',{}).then(r => JSON.stringify(r.items), e => 'ERR ' + e.message)" 2>&1 | head -c 400)"
-    adb logcat -d > "$OUT/logcat-autolog.txt" 2>/dev/null
-    ;;
-esac
-
-echo "== bank SMS reading"
+echo "== bank SMS auto-log (optional, off by default)"
 adb shell pm grant "$PKG" android.permission.READ_SMS >/dev/null 2>&1
 adb shell pm grant "$PKG" android.permission.RECEIVE_SMS >/dev/null 2>&1
-sms_granted=$(page_eval "Capacitor.nativePromise('PaymentNotifications','smsStatus',{}).then(r => r.granted)")
-case "$sms_granted" in
-  true) pass "SMS permission granted to Fintra";;
-  *) bad "smsStatus did not report granted (got: '${sms_granted:-none}')";;
+st=$(page_eval "Capacitor.nativePromise('BankSms','status',{}).then(r => JSON.stringify(r))")
+case "$st" in
+  *'granted\":true'*'on\":false'*|*'on\":false'*'granted\":true'*) pass "SMS reading is off until switched on ($st)";;
+  *) bad "unexpected SMS state before switching on (got: '${st:-none}')";;
+esac
+on=$(page_eval "Capacitor.nativePromise('BankSms','setOn',{ on: true }).then(r => JSON.stringify(r))")
+case "$on" in
+  *'on\":true'*) pass "SMS reading switched on ($on)";;
+  *) bad "could not switch SMS reading on (got: '${on:-none}')";;
 esac
 adb emu sms send 56161 "Rs.2.00 debited from A/c XX1234 on 27-11-26 to VPA smoke.test@oksbi (UPI Ref No 432112345678)" >/dev/null 2>&1
 adb emu sms send 56161 "654321 is the OTP for txn of Rs 500.00 at SMOKESHOP. Do not share" >/dev/null 2>&1
@@ -210,12 +155,12 @@ adb emu sms send 9876543210 "Hey I sent Rs 300 to you for dinner" >/dev/null 2>&
 sleep 8
 smsq=""
 for i in $(seq 1 10); do
-  smsq=$(page_eval "Capacitor.nativePromise('PaymentNotifications','getPending',{}).then(r => JSON.stringify(r.items))")
+  smsq=$(page_eval "Capacitor.nativePromise('BankSms','getPending',{}).then(r => JSON.stringify(r.items))")
   case "$smsq" in *"smoke.test@oksbi"*) break;; esac
   sleep 2
 done
 case "$smsq" in
-  *"sms-inbox"*"smoke.test@oksbi"*|*"smoke.test@oksbi"*"sms-inbox"*) pass "bank SMS received and queued";;
+  *"smoke.test@oksbi"*) pass "bank SMS received and queued";;
   *) bad "bank SMS not queued by the receiver (got: '${smsq:-none}')";;
 esac
 case "$smsq" in
@@ -226,10 +171,30 @@ case "$smsq" in
   *"for dinner"*) bad "an SMS from a personal number was stored";;
   *) pass "SMS from a personal number was not stored";;
 esac
-scan=$(page_eval "Capacitor.nativePromise('PaymentNotifications','scanSms',{}).then(r => JSON.stringify(r))")
+scan=$(page_eval "Capacitor.nativePromise('BankSms','scan',{}).then(r => JSON.stringify(r))")
 case "$scan" in
   *'granted\":true'*) pass "inbox scan runs ($scan)";;
   *) bad "inbox scan failed (got: '${scan:-none}')";;
+esac
+# Handled SMS must not come back on the next scan.
+id=$(page_eval "Capacitor.nativePromise('BankSms','getPending',{}).then(r => (r.items.find(i => i.text.includes('smoke.test')) || {}).id)")
+page_eval "Capacitor.nativePromise('BankSms','remove',{ ids: [$id] })" >/dev/null
+page_eval "Capacitor.nativePromise('BankSms','scan',{})" >/dev/null
+again=$(page_eval "Capacitor.nativePromise('BankSms','getPending',{}).then(r => JSON.stringify(r.items))")
+case "$again" in
+  *"smoke.test@oksbi"*) bad "a handled SMS came back after a re-scan";;
+  *) pass "handled SMS stays handled after a re-scan";;
+esac
+diag=$(page_eval "Capacitor.nativePromise('BankSms','getDiagnostics',{}).then(d => JSON.stringify(d))")
+case "$diag" in
+  *"smoke.test"*|*"SMOKESHOP"*|*"dinner"*) bad "diagnostics leaked SMS text";;
+  *'otp-skipped'*'sms-personal-number'*|*'sms-personal-number'*'otp-skipped'*) pass "diagnostics record results without text";;
+  *) bad "diagnostics incomplete (got: '${diag:-none}')";;
+esac
+off=$(page_eval "Capacitor.nativePromise('BankSms','setOn',{ on: false }).then(r => JSON.stringify(r))")
+case "$off" in
+  *'on\":false'*) pass "SMS reading switched off";;
+  *) bad "could not switch SMS reading off (got: '${off:-none}')";;
 esac
 
 echo "== cold start via sign-in link (Android restarted the app)"
