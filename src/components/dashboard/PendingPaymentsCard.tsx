@@ -64,7 +64,7 @@ export function PendingPaymentsCard() {
   }
 
   return (
-    <section className="mt-8 rounded-2xl bg-[var(--warn-bg)] p-4 sm:p-5">
+    <section className="rounded-[20px] bg-[var(--warn-bg)] p-4 sm:p-5">
       <h2 className="text-sm font-bold text-[var(--warn-ink)]">Waiting to confirm ({items.length})</h2>
       <p className="mt-0.5 text-xs text-[var(--warn-ink)] opacity-80">
         Payments started in Fintra that weren&apos;t confirmed. They don&apos;t count until you mark them paid.

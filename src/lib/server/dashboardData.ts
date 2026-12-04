@@ -477,3 +477,52 @@ export async function getRecentTransactionsData(
 
   return (data ?? []).map(toApiTransaction);
 }
+
+// ─── On pace? (FIN-33) ──────────────────────────────────────────────────────
+// Day-to-day spending this month: paid expenses (your share), rent excluded,
+// summed per date. The client works out "today" in the phone's time zone and
+// draws the pace line against the day-to-day budget (overall budget − rent).
+
+export interface PaceData {
+  month: string; // YYYY-MM
+  daysInMonth: number;
+  /** Non-rent spending per date (YYYY-MM-DD), only dates with spending. */
+  daily: { date: string; amount: number }[];
+  /** Rent paid this month (left out of the pace). */
+  rent: number;
+}
+
+const RENT_NAMES = new Set(["rent", "rental"]);
+
+export async function getPaceData(db: Db, userId: string): Promise<PaceData> {
+  const { start, end, label } = currentMonthRange();
+  const { data, error } = await db
+    .from("transactions")
+    .select("amount, date, status, categories(name)")
+    .eq("user_id", userId)
+    .eq("type", "expense")
+    .gte("date", start)
+    .lte("date", end);
+  if (error) throw error;
+
+  const byDate = new Map<string, number>();
+  let rent = 0;
+  for (const row of data ?? []) {
+    if ((row as { status?: string }).status && (row as { status?: string }).status !== "paid") continue;
+    const cat = Array.isArray(row.categories) ? row.categories[0] : row.categories;
+    const amount = Number(row.amount) || 0;
+    if (cat && RENT_NAMES.has(String((cat as { name: string }).name).toLowerCase())) {
+      rent += amount;
+      continue;
+    }
+    const d = String(row.date).slice(0, 10);
+    byDate.set(d, (byDate.get(d) ?? 0) + amount);
+  }
+  const [y, m] = label.split("-").map(Number);
+  return {
+    month: label,
+    daysInMonth: new Date(y, m, 0).getDate(),
+    daily: [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, amount]) => ({ date, amount: Math.round(amount * 100) / 100 })),
+    rent: Math.round(rent * 100) / 100,
+  };
+}
