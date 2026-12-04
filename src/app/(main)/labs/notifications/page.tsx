@@ -15,6 +15,7 @@ import {
   openAutoLogSettings,
   reconnectListener,
   rescanShade,
+  scanBankSms,
   type AutoLogDiagnostics,
 } from "@/lib/autoLog"
 import { parseUpiNotification, type RawUpiNotification } from "@/lib/upiNotifications"
@@ -24,6 +25,8 @@ const RESULT_LABEL: Record<string, string> = {
   "other-app": "Ignored (not a UPI or SMS app)",
   "sms-no-amount": "SMS without an amount (ignored)",
   "otp-skipped": "OTP (never stored)",
+  "sms-personal-number": "SMS from a personal number (ignored)",
+  "sms-not-debit": "SMS that isn't a debit (ignored)",
   "group-summary": "Summary notification (ignored)",
   empty: "No text",
 }
@@ -38,7 +41,10 @@ const APP_NAMES: Record<string, string> = {
   "com.android.mms": "Messages",
   "com.truecaller": "Truecaller",
   "com.whatsapp": "WhatsApp",
+  "sms-inbox": "Bank SMS",
 }
+
+const appName = (pkg: string) => (pkg.startsWith("sms:") ? `SMS from ${pkg.slice(4)}` : (APP_NAMES[pkg] ?? pkg))
 
 const when = (ms: number) => (ms ? new Date(ms).toLocaleString("en-IN") : "never")
 
@@ -71,13 +77,16 @@ export default function CapturedNotificationsPage() {
   }
 
   async function checkNow() {
+    const sms = await scanBankSms()
     const r = await rescanShade()
+    const smsNote =
+      sms == null ? "" : sms.granted ? ` Bank SMS: ${sms.kept} new.` : " Bank SMS: not allowed (Settings → Auto-log)."
     setNote(
-      r == null
+      (r == null
         ? "This app version can't check yet."
         : r.connected
           ? `Checked the notification shade: ${r.kept} payment notification(s) captured.`
-          : "The listener isn't connected. Tap Reconnect, or turn access off and on."
+          : "The notification listener isn't connected. Tap Reconnect, or turn access off and on.") + smsNote
     )
     load()
   }
@@ -102,6 +111,10 @@ export default function CapturedNotificationsPage() {
           <p className="text-[var(--ink-3)]">
             Default SMS app: {APP_NAMES[diag.defaultSms] ?? (diag.defaultSms || "unknown")}
             {diag.defaultSms && APP_NAMES[diag.defaultSms] ? ` (${diag.defaultSms})` : ""}
+          </p>
+          <p className="text-[var(--ink-3)]">
+            Bank SMS: {diag.smsGranted == null ? "needs the latest app" : diag.smsGranted ? "allowed" : "not allowed"}
+            {diag.smsGranted ? ` · last read ${when(diag.smsLastScan ?? 0)}` : ""}
           </p>
           {!diag.connected && (
             <p className="pt-1 text-[var(--ink-2)]">
@@ -140,7 +153,7 @@ export default function CapturedNotificationsPage() {
         {seen.map((s, i) => (
           <li key={`${s.pkg}-${s.at}-${i}`} className="flex items-start justify-between gap-3 px-3 py-2">
             <span className="min-w-0">
-              <span className="block truncate text-[var(--ink)]">{APP_NAMES[s.pkg] ?? s.pkg}</span>
+              <span className="block truncate text-[var(--ink)]">{appName(s.pkg)}</span>
               <span className="block text-xs text-[var(--ink-3)]">{when(s.at)}</span>
             </span>
             <span className={`shrink-0 text-xs ${s.result === "kept" ? "text-[var(--pos)]" : "text-[var(--ink-3)]"}`}>
@@ -175,7 +188,7 @@ export default function CapturedNotificationsPage() {
           return (
             <li key={n.id} className="rounded-xl border border-[var(--hairline)] p-3 text-sm">
               <p className="text-xs text-[var(--ink-3)]">
-                {APP_NAMES[n.pkg] ?? n.pkg} · {when(n.postedAt)}
+                {appName(n.pkg)} · {when(n.postedAt)}
               </p>
               <p className="mt-1 font-medium text-[var(--ink)]">{n.title || "(no title)"}</p>
               <p className="whitespace-pre-line text-[var(--ink-2)]">{n.text || "(no text)"}</p>

@@ -25,6 +25,9 @@ interface PaymentNotificationsPlugin {
   getDiagnostics(): Promise<AutoLogDiagnostics>
   rebind(): Promise<void>
   rescan(): Promise<{ connected: boolean; kept: number }>
+  smsStatus(): Promise<{ granted: boolean; lastScan: number }>
+  requestSms(): Promise<{ granted: boolean }>
+  scanSms(): Promise<{ granted: boolean; kept: number }>
 }
 
 const PaymentNotifications = registerPlugin<PaymentNotificationsPlugin>("PaymentNotifications")
@@ -60,6 +63,39 @@ export interface AutoLogDiagnostics {
   defaultSms: string
   queued: number
   seen: { pkg: string; at: number; result: string }[]
+  smsGranted?: boolean
+  smsLastScan?: number
+}
+
+// ─── Bank SMS (READ_SMS) ─────────────────────────────────────────────────────
+
+/** null when the installed app predates SMS reading. */
+export async function smsReadingStatus(): Promise<{ granted: boolean; lastScan: number } | null> {
+  if (autoLogSupport() !== "ready") return null
+  try {
+    return await PaymentNotifications.smsStatus()
+  } catch {
+    return null
+  }
+}
+
+export async function requestSmsReading(): Promise<boolean> {
+  if (autoLogSupport() !== "ready") return false
+  try {
+    return (await PaymentNotifications.requestSms()).granted
+  } catch {
+    return false
+  }
+}
+
+/** Reads new bank SMS from the inbox into the queue. */
+export async function scanBankSms(): Promise<{ granted: boolean; kept: number } | null> {
+  if (autoLogSupport() !== "ready") return null
+  try {
+    return await PaymentNotifications.scanSms()
+  } catch {
+    return null
+  }
 }
 
 /** null when the installed app predates diagnostics. */

@@ -44,6 +44,16 @@
 
         <!-- Auto-log UPI payments: reads Google Pay / PhonePe / Paytm / BHIM
              notifications once the user turns on Notification access. -->
+        <!-- Auto-log from bank SMS: new SMS as they arrive (only bank debit SMS are kept). -->
+        <receiver
+            android:name=".BankSmsReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+
         <service
             android:name=".PaymentNotificationListener"
             android:label="@string/app_name"
@@ -61,6 +71,10 @@
     <!-- FIN-9: scan UPI QR codes from the web app (getUserMedia in the WebView). -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- Auto-log from bank SMS (asked at runtime; only bank debit SMS are read). -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
     <!-- FIN-24: let the app open UPI apps by package (Android 11+ package visibility). -->
     <queries>

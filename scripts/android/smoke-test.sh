@@ -196,6 +196,42 @@ case "$got" in
     ;;
 esac
 
+echo "== bank SMS reading"
+adb shell pm grant "$PKG" android.permission.READ_SMS >/dev/null 2>&1
+adb shell pm grant "$PKG" android.permission.RECEIVE_SMS >/dev/null 2>&1
+sms_granted=$(page_eval "Capacitor.nativePromise('PaymentNotifications','smsStatus',{}).then(r => r.granted)")
+case "$sms_granted" in
+  true) pass "SMS permission granted to Fintra";;
+  *) bad "smsStatus did not report granted (got: '${sms_granted:-none}')";;
+esac
+adb emu sms send 56161 "Rs.2.00 debited from A/c XX1234 on 27-11-26 to VPA smoke.test@oksbi (UPI Ref No 432112345678)" >/dev/null 2>&1
+adb emu sms send 56161 "654321 is the OTP for txn of Rs 500.00 at SMOKESHOP. Do not share" >/dev/null 2>&1
+adb emu sms send 9876543210 "Hey I sent Rs 300 to you for dinner" >/dev/null 2>&1
+sleep 8
+smsq=""
+for i in $(seq 1 10); do
+  smsq=$(page_eval "Capacitor.nativePromise('PaymentNotifications','getPending',{}).then(r => JSON.stringify(r.items))")
+  case "$smsq" in *"smoke.test@oksbi"*) break;; esac
+  sleep 2
+done
+case "$smsq" in
+  *"sms-inbox"*"smoke.test@oksbi"*|*"smoke.test@oksbi"*"sms-inbox"*) pass "bank SMS received and queued";;
+  *) bad "bank SMS not queued by the receiver (got: '${smsq:-none}')";;
+esac
+case "$smsq" in
+  *"SMOKESHOP"*) bad "an OTP SMS was stored";;
+  *) pass "OTP SMS was not stored";;
+esac
+case "$smsq" in
+  *"for dinner"*) bad "an SMS from a personal number was stored";;
+  *) pass "SMS from a personal number was not stored";;
+esac
+scan=$(page_eval "Capacitor.nativePromise('PaymentNotifications','scanSms',{}).then(r => JSON.stringify(r))")
+case "$scan" in
+  *'granted\":true'*) pass "inbox scan runs ($scan)";;
+  *) bad "inbox scan failed (got: '${scan:-none}')";;
+esac
+
 echo "== cold start via sign-in link (Android restarted the app)"
 adb shell am force-stop "$PKG"
 sleep 2

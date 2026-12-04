@@ -13,8 +13,9 @@ import {
   matchesPending,
   onCaptured,
   rescanShade,
+  scanBankSms,
 } from "@/lib/autoLog"
-import { loadPending } from "@/lib/payFlow"
+import { addRecentLogged, loadPending, wasJustLogged } from "@/lib/payFlow"
 import type { CapturedPayment } from "@/lib/autoLog"
 
 interface Category {
@@ -61,7 +62,12 @@ export function AutoLogPrompt() {
   const refresh = useCallback(async () => {
     const pending = loadPending()
     await rescanShade()
-    const list = await capturedPayments()
+    await scanBankSms()
+    const all = await capturedPayments()
+    // Already logged in Fintra a moment ago (e.g. confirmed with "Yes, it's paid"): drop quietly.
+    const done = all.filter((n) => wasJustLogged(n.amount, n.postedAt))
+    if (done.length) await forgetCaptured(done.flatMap((n) => n.ids))
+    const list = all.filter((n) => !done.includes(n))
     // The payment Fintra handed off is confirmed by PendingPaymentPrompt.
     setQueue(pending ? list.filter((n) => !matchesPending(n, pending)) : list)
   }, [])
@@ -161,6 +167,7 @@ export function AutoLogPrompt() {
       })
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? `Error ${res.status}`)
       await forgetCaptured(current.ids)
+      addRecentLogged(current.amount)
       setQueue((q) => q.slice(1))
       setLogged(`Logged ${inr(current.amount)} to ${name}`)
       setTimeout(() => setLogged(null), 2500)
