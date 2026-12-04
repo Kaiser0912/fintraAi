@@ -6,6 +6,7 @@ import { useQuickAdd } from "@/components/common/QuickAddProvider"
 import { useTransactionStore } from "@/store/transactionStore"
 import { useDashboardStore } from "@/store/dashboardStore"
 import { AgentBriefing } from "@/components/dashboard/AgentBriefing"
+import { PendingPaymentsCard } from "@/components/dashboard/PendingPaymentsCard"
 import SummaryCard from "@/components/dashboard/SummaryCard"
 import { RecentTransactionsCard } from "@/components/dashboard/RecentTransactionsCard"
 import { MonthlyReportCard } from "@/components/dashboard/MonthlyReportCard"
@@ -44,6 +45,9 @@ export default function Dashboard() {
           <Plus className="h-4 w-4" aria-hidden /> Add transaction
         </button>
       </div>
+
+      {/* Payments started in Fintra but never confirmed */}
+      <PendingPaymentsCard />
 
       {/* The month's raw numbers, typeset */}
       <div className="mt-12 lg:mt-16">

@@ -3,10 +3,11 @@
 /**
  * Pay hand-off (FIN-24/28/32).
  *
- * NPCI refuses payments that an app starts towards personal UPI IDs and
- * unverified shops, so there are two ways to pay:
- *  - verified shop QR → the scanned QR is handed to the UPI app unchanged
- *  - friend / small shop → copy the UPI ID, open the UPI app, pay there
+ * NPCI refuses payments that another app starts towards personal UPI IDs and
+ * unverified shops ("exceeded the bank limit"), so there are two ways to pay:
+ *  - verified shop QR scanned in Fintra → handed to the UPI app unchanged
+ *  - everything else → the UPI app opens on its home screen; you scan or pick
+ *    the person there
  *
  * Either way Fintra first saves the payment as `pending` (doesn't count in
  * totals), then asks "Did it go through?" when you come back: yes marks it
@@ -18,91 +19,11 @@ import { isNativeApp } from "@/lib/native"
 import type { PayDraft } from "@/lib/upiQr"
 
 export const UPI_APPS = [
-  // scheme: the app's own pay link, used inside the Fintra app (its WebView
-  // opens links with a plain VIEW intent and can't follow intent:// links).
-  { id: "gpay", label: "Google Pay", pkg: "com.google.android.apps.nbu.paisa.user", scheme: "tez://upi/pay" },
-  { id: "phonepe", label: "PhonePe", pkg: "com.phonepe.app", scheme: "phonepe://pay" },
-  { id: "paytm", label: "Paytm", pkg: "net.one97.paytm", scheme: "paytmmp://pay" },
-  { id: "bhim", label: "BHIM", pkg: "in.org.npci.upiapp", scheme: "upi://pay" },
+  { id: "gpay", label: "Google Pay", pkg: "com.google.android.apps.nbu.paisa.user" },
+  { id: "phonepe", label: "PhonePe", pkg: "com.phonepe.app" },
+  { id: "paytm", label: "Paytm", pkg: "net.one97.paytm" },
+  { id: "bhim", label: "BHIM", pkg: "in.org.npci.upiapp" },
 ] as const
-
-// ─── Pre-filled payments ("quick pay") ───────────────────────────────────────
-// Opens the UPI app with payee and amount filled in. NPCI lets apps refuse
-// these for personal IDs and small shops, so when one fails we remember that
-// app and go straight to copy-the-UPI-ID next time.
-
-const BLOCKED_KEY = "fintra-quickpay-blocked"
-
-export function quickPayBlocked(): string[] {
-  try {
-    return JSON.parse(localStorage.getItem(BLOCKED_KEY) ?? "[]")
-  } catch {
-    return []
-  }
-}
-
-export function setQuickPayBlocked(appId: string, blocked: boolean) {
-  const set = new Set(quickPayBlocked())
-  if (blocked) set.add(appId)
-  else set.delete(appId)
-  try {
-    localStorage.setItem(BLOCKED_KEY, JSON.stringify([...set]))
-  } catch {}
-}
-
-export function clearQuickPayBlocked() {
-  try {
-    localStorage.removeItem(BLOCKED_KEY)
-  } catch {}
-}
-
-/** UPI amount text: "1" for whole rupees, "1.50" otherwise. */
-export function upiAmount(n: number): string {
-  return Number.isInteger(n) ? String(n) : n.toFixed(2)
-}
-
-// "Fill in the amount": off by default. Off = only the payee goes to the UPI
-// app and you type the amount there (an experiment: some apps may treat that
-// differently from a pre-filled payment).
-const FILL_AMOUNT_KEY = "fintra-pay-fill-amount"
-
-export function fillAmountPref(): boolean {
-  try {
-    return localStorage.getItem(FILL_AMOUNT_KEY) === "1"
-  } catch {
-    return false
-  }
-}
-
-export function setFillAmountPref(on: boolean) {
-  try {
-    localStorage.setItem(FILL_AMOUNT_KEY, on ? "1" : "0")
-  } catch {}
-}
-
-/** Key for the refused-apps memory: with-amount and payee-only are tracked apart. */
-export function quickPayKey(appId: string, withAmount: boolean): string {
-  return withAmount ? appId : `${appId}:payee-only`
-}
-
-/**
- * Hands the UPI app a payment with the payee filled in, and the amount too
- * when `withAmount` is set.
- */
-export function openQuickPay(
-  app: UpiApp,
-  p: { upiId: string; name: string; amount: number; note?: string | null },
-  withAmount = true
-) {
-  const q = new URLSearchParams({ pa: p.upiId, pn: p.name.slice(0, 50), cu: "INR" })
-  if (withAmount) q.set("am", upiAmount(p.amount))
-  if (p.note) q.set("tn", p.note.slice(0, 50))
-  const query = q.toString()
-  if (isNativeApp()) window.location.href = `${app.scheme}?${query}`
-  else if (/Android/i.test(navigator.userAgent))
-    window.location.href = `intent://pay?${query}#Intent;scheme=upi;package=${app.pkg};end`
-  else window.location.href = `upi://pay?${query}`
-}
 
 // ─── Recently logged (no second "Log it?" for the same payment) ──────────────
 // A payment confirmed in Fintra can still produce a bank SMS a minute later.
@@ -130,7 +51,7 @@ export function wasJustLogged(amount: number, postedAt: number): boolean {
   }
 }
 
-/** Set when a hand-off failed, so the pay screen opens on the fallback. */
+/** Set when a shop QR hand-off failed, so the pay screen opens on "pay in the UPI app". */
 export const PAY_FALLBACK_KEY = "fintra-pay-fallback"
 
 export type UpiApp = (typeof UPI_APPS)[number]
@@ -149,7 +70,7 @@ export interface PendingPayment {
   /** When you left for the UPI app. */
   handedOffAt: number
   /** How it was handed off; a failed "quick" pay blocks that app. */
-  method?: "shop" | "quick" | "copy" | "app"
+  method?: "shop" | "app"
   /** App-first with no name or purpose: take the payee's name from the bank SMS. */
   nameFromBank?: boolean
   appId?: string
@@ -259,22 +180,10 @@ export async function deletePayment(txId: string) {
 
 // ─── Opening the UPI app ─────────────────────────────────────────────────────
 
-/**
- * Hands a verified shop's QR to the UPI app as scanned. If you changed the
- * amount, only `am` is replaced; every other field is kept.
- */
-export function openShopQr(raw: string, amount?: number) {
+/** Hands a verified shop's QR to the UPI app exactly as scanned. */
+export function openShopQr(raw: string) {
   const t = raw.trim()
-  let query = t.slice(t.indexOf("?") + 1)
-  if (amount != null) {
-    const q = new URLSearchParams(query)
-    const qrAm = Number(q.get("am"))
-    if (!q.has("am") || qrAm !== amount) {
-      q.set("am", upiAmount(amount))
-      query = q.toString()
-    }
-  }
-  window.location.href = `upi://pay?${query}`
+  window.location.href = `upi://pay?${t.slice(t.indexOf("?") + 1)}`
 }
 
 /**
