@@ -57,17 +57,9 @@ export default function SettingsPage() {
 
         {/* Labs — test pages for features in progress (the app has no address bar) */}
         <Section title="Labs">
-          <Row title="UPI link test" desc="Check which UPI apps accept payments started from Fintra.">
-            <Link
-              href="/labs/upi-test"
-              className="inline-flex min-h-11 items-center rounded-lg border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-2)]"
-            >
-              Open
-            </Link>
-          </Row>
           <Row title="Bank SMS diagnostics" desc="What bank SMS auto-log looked at, and how Fintra read it.">
             <Link
-              href="/labs/notifications"
+              href="/labs/sms"
               className="inline-flex min-h-11 items-center rounded-lg border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-2)]"
             >
               Open

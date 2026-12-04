@@ -12,7 +12,6 @@ import {
   loadPending,
   markPaid,
   addRecentLogged,
-  setQuickPayBlocked,
   type PendingPayment,
 } from "@/lib/payFlow"
 import { clearPayDraft } from "@/lib/upiQr"
@@ -42,6 +41,7 @@ export function PendingPaymentPrompt() {
     async (p: PendingPayment) => {
       await markPaid(p.txId)
       addRecentLogged(p.amount)
+      window.dispatchEvent(new Event("transaction-added"))
       try {
         sessionStorage.setItem(PAY_DONE_KEY, JSON.stringify(p))
       } catch {}
@@ -125,14 +125,10 @@ export function PendingPaymentPrompt() {
     try {
       await deletePayment(pending.txId)
       clearPending()
-      // A refused pre-filled payment or shop QR: remember it and reopen the
-      // pay screen on the copy-the-UPI-ID way.
-      const fallback =
-        pending.method === "quick" ? (pending.appLabel ?? "The UPI app") : pending.method === "shop" ? "shop" : null
-      if (fallback) {
-        if (pending.method === "quick" && pending.appId) setQuickPayBlocked(pending.appId, true)
+      // The shop's QR didn't go through: reopen the pay screen on "pay in your UPI app".
+      if (pending.method === "shop") {
         try {
-          sessionStorage.setItem(PAY_FALLBACK_KEY, fallback)
+          sessionStorage.setItem(PAY_FALLBACK_KEY, "shop")
         } catch {}
         if (pathname === "/pay/go") window.location.reload()
         else router.push("/pay/go")

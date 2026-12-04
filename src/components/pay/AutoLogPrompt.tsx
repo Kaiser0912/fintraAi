@@ -222,7 +222,7 @@ export function AutoLogPrompt() {
       setQueue((q) => q.slice(1))
       setLogged(`Logged ${inr(current.amount)} to ${name}`)
       setTimeout(() => setLogged(null), 2500)
-      window.dispatchEvent(new Event("fintra-data-changed"))
+      window.dispatchEvent(new Event("transaction-added"))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't log it. Try again.")
     } finally {
