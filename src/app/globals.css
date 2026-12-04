@@ -6,9 +6,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
+  --font-sans: var(--font-jakarta);
   --font-mono: var(--font-geist-mono);
-  --font-display: var(--font-fraunces);
+  --font-display: var(--font-jakarta);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -47,64 +47,72 @@
   --radius-4xl: calc(var(--radius) + 16px);
 }
 
-/* ── Editorial design tokens ──────────────────────────────────────
-   Warm paper + near-black ink. One accent: deep evergreen (brand,
-   positive money). Muted clay for negative/overspend. No purple,
-   no gradients, no glows. Charts get their own mark-safe colors
-   (validated for CVD separation and lightness band per mode). */
+/* ── Design tokens (Sprint 3 redesign, FIN-5) ──────────────────────
+   Light first: cool off-white page, white cards, near-black ink.
+   One accent: brand blue (with a soft tint). Green = money back / on
+   track, red = owe / overspend, amber only for things that need
+   attention. Charts get their own mark-safe colors per mode. */
 
 :root {
-  /* Paper + ink */
-  --app-bg: #f7f4ec;
-  --surface: #fdfbf6;
-  --surface-2: #efebdf;
-  --hairline: #e2ddce;
-  --hairline-strong: #d3cdbb;
-  --ink: #1f1d17;
-  --ink-2: #5b564a;
-  --ink-3: #746c5d;
+  /* Page + ink */
+  --app-bg: #f5f6fb;
+  --surface: #ffffff;
+  --surface-2: #eef0f6;
+  --hairline: #e6e8f0;
+  --hairline-strong: #d5d8e6;
+  --ink: #171a2c;
+  --ink-2: #565c77;
+  --ink-3: #6b7090;
 
-  /* Accent: deep evergreen */
-  --brand: #2e5f4c;
-  --brand-hover: #24503f;
-  --brand-bg: #e9efe6;
-  --brand-border: #c2d1c0;
+  /* Accent: brand blue */
+  --brand: #3355e0;
+  --brand-hover: #2945c4;
+  --brand-bg: #e7ecff;
+  --brand-border: #c7d2fb;
 
   /* Money semantics */
-  --pos: #217a52;
-  --pos-bg: #e4efe4;
-  --neg: #a44a2a;
-  --neg-bg: #f5e7dc;
+  --pos: #17844f;
+  --pos-bg: #e2f4ea;
+  --neg: #c23b26;
+  --neg-bg: #fbe8e4;
 
-  /* Chart marks (series colors, CVD-validated vs light surface) */
-  --chart-pos: #217a52;
-  --chart-neg: #a44a2a;
+  /* Attention only (needs purpose, waiting to confirm) */
+  --warn: #ffb020;
+  --warn-bg: #fff3d6;
+  --warn-ink: #7a4a00;
+
+  /* Chart marks (series colors vs light surface) */
+  --chart-pos: #17844f;
+  --chart-neg: #c23b26;
 }
 
 .dark {
-  /* Warm charcoal, not blue-black */
-  --app-bg: #191712;
-  --surface: #201d17;
-  --surface-2: #2a261f;
-  --hairline: #363129;
-  --hairline-strong: #443e33;
-  --ink: #ece7db;
-  --ink-2: #b5ae9e;
-  --ink-3: #8e8776;
+  /* Deep navy, matched to the blue accent */
+  --app-bg: #0f1222;
+  --surface: #161a2e;
+  --surface-2: #1f2439;
+  --hairline: #2a2f47;
+  --hairline-strong: #383e5a;
+  --ink: #eceef7;
+  --ink-2: #b0b5cf;
+  --ink-3: #8c92b2;
 
-  --brand: #8fbd9f;
-  --brand-hover: #a5ccb2;
-  --brand-bg: #253128;
-  --brand-border: #3e5445;
+  --brand: #8098ff;
+  --brand-hover: #98abff;
+  --brand-bg: #1f2752;
+  --brand-border: #36437f;
 
-  --pos: #7fbc96;
-  --pos-bg: #233129;
-  --neg: #d08e64;
-  --neg-bg: #362a20;
+  --pos: #4fc58b;
+  --pos-bg: #13301f;
+  --neg: #ff8370;
+  --neg-bg: #3b1d18;
 
-  /* Dark-mode marks re-picked for the dark lightness band, not a flip */
-  --chart-pos: #42a06c;
-  --chart-neg: #ca6b3e;
+  --warn: #ffc24d;
+  --warn-bg: #3a2c0f;
+  --warn-ink: #ffd98a;
+
+  --chart-pos: #3fae76;
+  --chart-neg: #e56a55;
 }
 
 /* ── shadcn/ui primitive tokens, mapped onto the palette ────────── */
@@ -118,7 +126,7 @@
   --popover: var(--surface);
   --popover-foreground: var(--ink);
   --primary: var(--brand);
-  --primary-foreground: #f7f4ec;
+  --primary-foreground: #ffffff;
   --secondary: var(--surface-2);
   --secondary-foreground: var(--ink);
   --muted: var(--surface-2);
@@ -130,15 +138,15 @@
   --input: var(--hairline-strong);
   --ring: var(--brand);
   /* Sequential evergreen ramp for categorical-by-rank breakdowns */
-  --chart-1: #2e5f4c;
-  --chart-2: #4e7d66;
-  --chart-3: #6e9a81;
-  --chart-4: #90b69e;
-  --chart-5: #b5d0be;
+  --chart-1: #3355e0;
+  --chart-2: #5b78e8;
+  --chart-3: #8399ef;
+  --chart-4: #abbaf5;
+  --chart-5: #d2dbfa;
   --sidebar: var(--app-bg);
   --sidebar-foreground: var(--ink);
   --sidebar-primary: var(--brand);
-  --sidebar-primary-foreground: #f7f4ec;
+  --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: var(--surface-2);
   --sidebar-accent-foreground: var(--ink);
   --sidebar-border: var(--hairline);
@@ -146,13 +154,13 @@
 }
 
 .dark {
-  --primary-foreground: #14231b;
-  --chart-1: #42a06c;
-  --chart-2: #3c8a5f;
-  --chart-3: #357452;
-  --chart-4: #2e5f45;
-  --chart-5: #4e7d66;
-  --sidebar-primary-foreground: #14231b;
+  --primary-foreground: #0f1222;
+  --chart-1: #8098ff;
+  --chart-2: #6a83f0;
+  --chart-3: #546ed8;
+  --chart-4: #4059bd;
+  --chart-5: #2f469a;
+  --sidebar-primary-foreground: #0f1222;
 }
 
 @layer base {
@@ -175,10 +183,11 @@
 }
 
 @layer utilities {
-  /* Display serif — headings and typeset monetary figures */
+  /* Display — headings and big monetary figures (Plus Jakarta Sans, tight) */
   .font-display {
-    font-family: var(--font-fraunces), Georgia, "Times New Roman", serif;
+    font-family: var(--font-jakarta), system-ui, sans-serif;
     font-variant-numeric: lining-nums;
+    letter-spacing: -0.01em;
   }
   /* Money and table figures: lining + tabular so columns align */
   .tnum {

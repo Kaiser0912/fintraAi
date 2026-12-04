@@ -15,11 +15,12 @@ export interface ChartTokens {
 }
 
 export const FALLBACK_TOKENS: ChartTokens = {
-  pos: "#217a52",
-  neg: "#a44a2a",
-  ink2: "#5b564a",
-  ink3: "#746c5d",
-  hairline: "#e2ddce",
+  // Light-theme values; only used before the CSS variables can be read.
+  pos: "#17844f",
+  neg: "#c23b26",
+  ink2: "#565c77",
+  ink3: "#6b7090",
+  hairline: "#e6e8f0",
 };
 
 function readTokens(): ChartTokens {

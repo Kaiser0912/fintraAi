@@ -10,8 +10,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     start_url: "/dashboard",
     display: "standalone",
-    background_color: "#f7f4ec",
-    theme_color: "#2e5f4c",
+    background_color: "#f5f6fb",
+    theme_color: "#3355e0",
     orientation: "portrait",
     categories: ["finance", "productivity"],
     // Long-press the installed icon → straight into logging an expense.
