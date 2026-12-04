@@ -63,9 +63,9 @@ interface LargeAmountProps {
 
 export function LargeAmountConfirmation({ data, onResolve, disabled }: LargeAmountProps) {
   return (
-    <div className="mt-3 rounded-lg border border-[var(--neg)]/40 bg-[var(--neg-bg)]/60 p-3">
+    <div className="mt-3 rounded-[18px] rounded-tl-md border-2 border-[var(--brand)] bg-[var(--surface)] p-3.5">
       <div className="mb-2 flex items-start gap-2">
-        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--neg)]" />
+        <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-[var(--brand)]" />
         <div>
           <div className="text-xs font-semibold uppercase tracking-wide text-[var(--neg)]">
             {data.question}
