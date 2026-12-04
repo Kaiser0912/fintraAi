@@ -1,13 +1,18 @@
 "use client"
 
-// Scan to pay — step 2 (FIN-9/14/19). Who you're paying (matched against saved
-// payees), the amount, what it was for, the category, and an optional split.
+// Pay — amount, purpose, category and split (FIN-9/14/19, prototype layout in
+// FIN-41). Blue hero with who you're paying and the big amount; below, what
+// it's for (recent purposes as chips), Category and Split rows that open
+// sheets, the amount keypad on phones, and the Pay button.
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, BadgeCheck, Minus, Plus, Store, User, Users } from "lucide-react"
+import { ArrowLeft, Minus, Plus } from "lucide-react"
 import { loadPayDraft, looksLikeMerchant, savePayDraft, type PayDraft } from "@/lib/upiQr"
+import { guessCategory } from "@/lib/categoryGuess"
+import { BigButton, Keypad, PayScreen, PickerRow } from "@/components/pay/ui"
+import { FIELD, Segmented, Sheet } from "@/components/shared/Sheet"
 
 interface Suggest {
   payee: { id: string; name: string; kind?: string } | null
@@ -19,9 +24,11 @@ interface Category {
   name: string
   icon: string
 }
+type Mode = "equal" | "mine"
 
 const MAX_AMOUNT = 1_00_000
 const round2 = (n: number) => Math.round(n * 100) / 100
+const fmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 })
 
 export default function PayDetailsPage() {
   const router = useRouter()
@@ -31,10 +38,13 @@ export default function PayDetailsPage() {
   const [amount, setAmount] = useState("")
   const [purpose, setPurpose] = useState("")
   const [categoryId, setCategoryId] = useState<string | null>(null)
+  const [picked, setPicked] = useState(false)
   const [splitOn, setSplitOn] = useState(false)
+  const [mode, setMode] = useState<Mode>("equal")
   const [people, setPeople] = useState(2)
-  const [shareText, setShareText] = useState<string | null>(null) // null = even split
+  const [mine, setMine] = useState("")
   const [payTo, setPayTo] = useState("") // app-first: optional "paying to"
+  const [sheet, setSheet] = useState<"category" | "split" | null>(null)
 
   useEffect(() => {
     const d = loadPayDraft()
@@ -43,23 +53,29 @@ export default function PayDetailsPage() {
     const a = d.amount ?? d.target.amount
     if (a) setAmount(String(a))
     if (d.purpose ?? d.target.note) setPurpose((d.purpose ?? d.target.note) as string)
-    if (d.categoryId) setCategoryId(d.categoryId)
+    if (d.categoryId) {
+      setCategoryId(d.categoryId)
+      setPicked(true)
+    }
     if (d.split) {
       setSplitOn(true)
       setPeople(d.split.people)
-      if (a && Math.abs(d.split.share * d.split.people - a) > 0.01) setShareText(String(d.split.share))
+      if (a && Math.abs(d.split.share * d.split.people - a) > 0.01) {
+        setMode("mine")
+        setMine(String(d.split.share))
+      }
     }
     if (d.appFirst && d.payeeName) setPayTo(d.payeeName)
     let cancelled = false
     if (d.target.upiId)
-    fetch(`/api/payees/suggest?upi=${encodeURIComponent(d.target.upiId)}`, { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((s: Suggest | null) => {
-        if (cancelled || !s) return
-        setSuggest(s)
-        if (s.category) setCategoryId((c) => c ?? s.category!.id)
-      })
-      .catch(() => {})
+      fetch(`/api/payees/suggest?upi=${encodeURIComponent(d.target.upiId)}`, { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((s: Suggest | null) => {
+          if (cancelled || !s) return
+          setSuggest(s)
+          if (s.category) setCategoryId((c) => c ?? s.category!.id)
+        })
+        .catch(() => {})
     fetch("/api/categories?type=expense")
       .then((r) => (r.ok ? r.json() : []))
       .then((cs: Category[]) => !cancelled && setCategories(cs))
@@ -69,23 +85,20 @@ export default function PayDetailsPage() {
     }
   }, [])
 
-  // Suggested category first, then the rest alphabetically.
+  // Suggested category first.
   const orderedCategories = useMemo(() => {
     const first = suggest?.category?.id
     return [...categories].sort((a, b) => (a.id === first ? -1 : b.id === first ? 1 : 0))
   }, [categories, suggest])
 
-  if (draft === undefined) return <div className="mx-auto max-w-md px-5 pt-6" />
+  if (draft === undefined) return <div className="min-h-full bg-[var(--brand)]" />
 
   if (!draft) {
     return (
       <div className="mx-auto flex max-w-md flex-col items-start gap-4 px-5 pt-10">
-        <p className="text-[var(--ink-2)]">Nothing scanned yet.</p>
-        <Link
-          href="/pay"
-          className="inline-flex min-h-11 items-center rounded-lg bg-[var(--brand)] px-5 text-sm font-medium text-[var(--primary-foreground)]"
-        >
-          Scan a QR
+        <p className="text-[var(--ink-2)]">Nothing to pay yet.</p>
+        <Link href="/pay/start" className="inline-flex min-h-11 items-center rounded-xl bg-[var(--brand)] px-5 text-sm font-bold text-[var(--primary-foreground)]">
+          Start a payment
         </Link>
       </div>
     )
@@ -94,19 +107,27 @@ export default function PayDetailsPage() {
   const t = draft.target
   const merchant = looksLikeMerchant(t)
   const appFirst = Boolean(draft.appFirst)
-  const displayName = appFirst ? payTo.trim() : (suggest?.payee?.name ?? t.name ?? t.upiId)
+  const displayName = appFirst ? payTo.trim() : (suggest?.payee?.name ?? draft.payeeName ?? t.name ?? t.upiId)
   const qrAmount = merchant ? t.amount : null
-  const amountNum = Number(amount)
+  const amountNum = Number(amount || 0)
   const amountOk = Number.isFinite(amountNum) && amountNum > 0 && amountNum <= MAX_AMOUNT
-  const evenShare = amountOk ? round2(amountNum / people) : 0
-  const share = shareText == null ? evenShare : Number(shareText)
-  const shareOk = !splitOn || (Number.isFinite(share) && share >= 0 && share <= amountNum)
+  const share = !splitOn ? amountNum : mode === "equal" ? (amountOk ? round2(amountNum / people) : 0) : round2(Number(mine))
+  const shareOk = !splitOn || (Number.isFinite(share) && share >= 0 && share <= amountNum && (mode === "equal" || mine !== ""))
   const category = categories.find((c) => c.id === categoryId) ?? (suggest?.category?.id === categoryId ? suggest?.category : null)
   const canContinue = amountOk && shareOk && Boolean(categoryId)
 
-  function onContinue(e: React.FormEvent) {
-    e.preventDefault()
-    if (!draft || !canContinue) return
+  function onPurpose(v: string) {
+    setPurpose(v)
+    if (!picked) {
+      const g = guessCategory(v, categories)
+      if (g) setCategoryId(g)
+    }
+  }
+
+  function onPay() {
+    if (!draft) return
+    if (!categoryId) return setSheet("category")
+    if (!canContinue) return
     savePayDraft(draft.target, {
       amount: round2(amountNum),
       purpose: purpose.trim() || null,
@@ -119,122 +140,116 @@ export default function PayDetailsPage() {
     router.push("/pay/go")
   }
 
+  const kind = merchant ? "Shop" : appFirst ? "" : "Person"
+  const payLabel = !amountOk
+    ? amountNum > MAX_AMOUNT
+      ? "UPI allows up to ₹1,00,000"
+      : "Enter an amount"
+    : !categoryId
+      ? "Pick a category"
+      : `Pay ₹${fmt(round2(amountNum))}`
+
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-5 px-5 pb-28 pt-6">
-      <header className="flex items-center gap-2">
-        <button
-          onClick={() => (appFirst ? router.back() : router.replace("/pay"))}
-          className="flex min-h-10 items-center gap-1 rounded-full pr-3 text-sm text-[var(--ink-3)] hover:bg-[var(--surface-2)]"
-        >
-          <ArrowLeft className="ml-2 h-5 w-5" aria-hidden />
-          {appFirst ? "Back" : "Scan again"}
-        </button>
-      </header>
-
-      {appFirst && (
-        <section className="space-y-2">
-          <h1 className="text-xl font-semibold text-[var(--ink)]">Pay</h1>
-          <p className="text-sm text-[var(--ink-3)]">
-            Enter the amount here, then pay in your UPI app: scan the QR or pick the person there.
-          </p>
-          <label className="block space-y-1 pt-2">
-            <span className="text-sm font-medium text-[var(--ink)]">Paying to (optional)</span>
-            <input
-              value={payTo}
-              onChange={(e) => setPayTo(e.target.value)}
-              placeholder="Riya, Sharma Kirana…"
-              maxLength={80}
-              className="w-full rounded-xl border border-[var(--hairline)] bg-transparent px-4 py-3 text-sm"
-            />
-          </label>
-        </section>
-      )}
-
-      {/* Who */}
-      {!appFirst && (
-      <section className="flex items-center gap-4 rounded-2xl border border-[var(--hairline)] p-4">
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--ink-2)]">
-          {merchant ? <Store className="h-5 w-5" /> : <User className="h-5 w-5" />}
-        </div>
-        <div className="min-w-0">
-          <p className="truncate font-medium text-[var(--ink)]">{displayName}</p>
-          {displayName !== t.upiId && <p className="truncate text-sm text-[var(--ink-3)]">{t.upiId}</p>}
-          <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ink-3)]">
-            {merchant && <span>Shop QR</span>}
-            {suggest?.payee && (
-              <span className="inline-flex items-center gap-1 text-[var(--pos)]">
-                <BadgeCheck className="h-3.5 w-3.5" aria-hidden />
-                Saved payee
+    <PayScreen
+      hero={
+        <div className="flex flex-col gap-2.5 px-5 pb-5 pt-[calc(14px+env(safe-area-inset-top))]">
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => (appFirst ? router.back() : router.replace("/pay"))}
+              aria-label={appFirst ? "Back" : "Back to scan"}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white/15"
+            >
+              <ArrowLeft className="h-5 w-5" />
+            </button>
+            <div className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-base font-bold">{displayName || "Pay in your UPI app"}</span>
+              <span className="truncate text-[13px] opacity-85">
+                {appFirst ? "You'll scan or pick who to pay in the app" : [t.upiId, kind].filter(Boolean).join(" · ")}
+              </span>
+            </div>
+          </div>
+          <div className="flex flex-col items-center gap-0.5 py-1">
+            <label className="sr-only" htmlFor="pay-amount">
+              Amount in rupees
+            </label>
+            <div aria-live="polite" className={`tnum text-[52px] font-extrabold leading-[1.05] tracking-tight ${amount ? "" : "opacity-60"} lg:hidden`}>
+              ₹{amount || "0"}
+            </div>
+            <div className="hidden items-baseline gap-1 lg:flex">
+              <span className="text-[40px] font-extrabold opacity-80">₹</span>
+              <input
+                id="pay-amount"
+                inputMode="decimal"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
+                placeholder="0"
+                autoFocus
+                className="tnum w-[220px] bg-transparent text-center text-[52px] font-extrabold tracking-tight outline-none placeholder:text-white/50"
+              />
+            </div>
+            {splitOn && amountOk && shareOk && (
+              <span className="rounded-xl bg-white/20 px-3 py-1 text-sm font-semibold">
+                Your share ₹{fmt(share)} · {people} people
               </span>
             )}
-          </p>
-        </div>
-      </section>
-      )}
-
-      <form onSubmit={onContinue} className="flex flex-col gap-5">
-        {/* Amount */}
-        <label className="block space-y-1">
-          <span className="text-sm font-medium text-[var(--ink)]">{splitOn ? "Whole bill" : "Amount"}</span>
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--hairline)] px-4 py-3 focus-within:border-[var(--ink-3)]">
-            <span className="text-2xl text-[var(--ink-3)]">₹</span>
-            <input
-              inputMode="decimal"
-              value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
-              placeholder="0"
-              autoFocus={!amount}
-              className="tnum w-full bg-transparent text-2xl font-semibold text-[var(--ink)] outline-none"
-            />
+            {qrAmount != null && amountNum !== qrAmount && (
+              <span className="text-xs opacity-85">The shop&apos;s QR asks for ₹{fmt(qrAmount)}</span>
+            )}
           </div>
-          {qrAmount != null && amountNum !== qrAmount && (
-            <span className="text-xs text-[var(--ink-3)]">The shop&apos;s QR asks for ₹{qrAmount.toLocaleString("en-IN")}.</span>
-          )}
-          {amountNum > MAX_AMOUNT && <span className="text-xs text-[var(--neg)]">UPI allows up to ₹1,00,000 per payment.</span>}
-        </label>
-
-        {/* Purpose */}
-        <div className="space-y-2">
-          <label className="block space-y-1">
-            <span className="text-sm font-medium text-[var(--ink)]">What for (optional)</span>
-            <input
-              value={purpose}
-              onChange={(e) => setPurpose(e.target.value)}
-              placeholder="Groceries, chai, rent…"
-              maxLength={80}
-              className="w-full rounded-xl border border-[var(--hairline)] bg-transparent px-4 py-3 text-sm"
-            />
-          </label>
-          {suggest && suggest.purposes.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {suggest.purposes.map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPurpose(p)}
-                  className="rounded-full border border-[var(--hairline-strong)] px-3 py-1.5 text-xs text-[var(--ink-2)] hover:bg-[var(--surface-2)]"
-                >
-                  {p}
-                </button>
-              ))}
-            </div>
-          )}
         </div>
+      }
+      footer={<BigButton onClick={onPay} disabled={!amountOk || (!!categoryId && !shareOk)}>{payLabel}</BigButton>}
+    >
+      {appFirst && (
+        <label className="flex flex-col gap-1.5">
+          <span className="text-[13px] font-bold text-[var(--ink-2)]">Paying to (optional)</span>
+          <input value={payTo} onChange={(e) => setPayTo(e.target.value)} placeholder="Riya, Sharma Kirana…" maxLength={80} className={FIELD} />
+        </label>
+      )}
+      <div className="flex flex-col gap-2">
+        <label htmlFor="pay-purpose" className="text-[13px] font-bold text-[var(--ink-2)]">
+          What is it for?
+        </label>
+        <input id="pay-purpose" value={purpose} onChange={(e) => onPurpose(e.target.value)} placeholder="e.g. dinner with friends" maxLength={80} className={FIELD} />
+        {suggest && suggest.purposes.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {suggest.purposes.map((p) => (
+              <button key={p} type="button" onClick={() => onPurpose(p)} className="rounded-full border border-[var(--hairline-strong)] bg-[var(--surface)] px-3 py-1.5 text-[13px] font-semibold text-[var(--ink-2)]">
+                {p}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
-        {/* Category */}
-        <div className="space-y-2">
-          <span className="text-sm font-medium text-[var(--ink)]">Category</span>
-          <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-1 [scrollbar-width:none]">
+      <PickerRow label="Category" value={category ? `${category.icon} ${category.name}` : "Choose"} muted={!category} onClick={() => setSheet("category")} />
+      <PickerRow
+        label="Split"
+        value={splitOn ? (mode === "equal" ? `${people} people, equally` : `My share ₹${mine || "?"}`) : "Not split"}
+        onClick={() => setSheet("split")}
+      />
+
+      <div className="mt-auto pt-1">
+        <Keypad value={amount} onChange={setAmount} />
+      </div>
+
+      {sheet === "category" && (
+        <Sheet title="Category" onClose={() => setSheet(null)}>
+          <div className="flex flex-wrap gap-2">
             {orderedCategories.map((c) => (
               <button
                 key={c.id}
                 type="button"
-                onClick={() => setCategoryId(c.id)}
                 aria-pressed={c.id === categoryId}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${
+                onClick={() => {
+                  setCategoryId(c.id)
+                  setPicked(true)
+                  setSheet(null)
+                }}
+                className={`rounded-full border px-3.5 py-2 text-sm font-semibold ${
                   c.id === categoryId
                     ? "border-[var(--brand)] bg-[var(--brand)] text-[var(--primary-foreground)]"
-                    : "border-[var(--hairline-strong)] text-[var(--ink-2)]"
+                    : "border-[var(--hairline-strong)] bg-[var(--surface)] text-[var(--ink-2)]"
                 }`}
               >
                 <span aria-hidden>{c.icon}</span> {c.name}
@@ -242,89 +257,85 @@ export default function PayDetailsPage() {
             ))}
             {orderedCategories.length === 0 && <span className="text-sm text-[var(--ink-3)]">Loading…</span>}
           </div>
-        </div>
+          <BigButton variant="secondary" onClick={() => setSheet(null)}>
+            Close
+          </BigButton>
+        </Sheet>
+      )}
 
-        {/* Split */}
-        <div className="rounded-2xl border border-[var(--hairline)] p-4">
-          <label className="flex cursor-pointer items-center justify-between gap-3">
-            <span className="flex items-center gap-2 text-sm font-medium text-[var(--ink)]">
-              <Users className="h-4 w-4" aria-hidden />
-              Split with friends
+      {sheet === "split" && (
+        <Sheet title="Split the bill" onClose={() => setSheet(null)}>
+          <p className="text-sm text-[var(--ink-2)]">Only your share counts as spending.</p>
+          <Segmented<Mode>
+            value={mode}
+            onChange={(m) => {
+              setMode(m)
+              setSplitOn(true)
+            }}
+            options={[
+              { value: "equal", label: "Split equally" },
+              { value: "mine", label: "I know my share" },
+            ]}
+          />
+          <div className="flex items-center justify-between rounded-2xl bg-[var(--surface)] px-4 py-2.5">
+            <span className="text-sm text-[var(--ink-2)]">Split between</span>
+            <span className="flex items-center gap-3">
+              <button
+                type="button"
+                aria-label="Fewer people"
+                disabled={people <= 2}
+                onClick={() => setPeople((p) => Math.max(2, p - 1))}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--hairline-strong)] disabled:opacity-40"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <span className="tnum min-w-[72px] text-center text-sm font-bold">{people} people</span>
+              <button
+                type="button"
+                aria-label="More people"
+                disabled={people >= 20}
+                onClick={() => setPeople((p) => Math.min(20, p + 1))}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--hairline-strong)] disabled:opacity-40"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
             </span>
-            <input
-              type="checkbox"
-              checked={splitOn}
-              onChange={(e) => setSplitOn(e.target.checked)}
-              className="h-5 w-5 accent-[var(--brand)]"
-            />
-          </label>
-          {splitOn && (
-            <div className="mt-4 space-y-4">
-              <div className="flex items-center justify-between">
-                <span className="text-sm text-[var(--ink-2)]">People, including you</span>
-                <div className="flex items-center gap-3">
-                  <button
-                    type="button"
-                    aria-label="Fewer people"
-                    disabled={people <= 2}
-                    onClick={() => setPeople((p) => Math.max(2, p - 1))}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--hairline-strong)] disabled:opacity-40"
-                  >
-                    <Minus className="h-4 w-4" />
-                  </button>
-                  <span className="tnum w-6 text-center font-semibold text-[var(--ink)]">{people}</span>
-                  <button
-                    type="button"
-                    aria-label="More people"
-                    disabled={people >= 20}
-                    onClick={() => setPeople((p) => Math.min(20, p + 1))}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--hairline-strong)] disabled:opacity-40"
-                  >
-                    <Plus className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-              <label className="flex items-center justify-between gap-3">
-                <span className="text-sm text-[var(--ink-2)]">Your share</span>
-                <span className="flex items-center gap-1 rounded-lg border border-[var(--hairline)] px-3 py-2">
-                  <span className="text-[var(--ink-3)]">₹</span>
-                  <input
-                    inputMode="decimal"
-                    value={shareText ?? (evenShare ? String(evenShare) : "")}
-                    onChange={(e) => setShareText(e.target.value.replace(/[^\d.]/g, ""))}
-                    className="tnum w-20 bg-transparent text-right font-semibold text-[var(--ink)] outline-none"
-                  />
-                </span>
-              </label>
-              {shareText != null && (
-                <button type="button" onClick={() => setShareText(null)} className="text-xs text-[var(--ink-3)] underline">
-                  Split evenly instead
-                </button>
-              )}
-              {!shareOk && <p className="text-xs text-[var(--neg)]">Your share can&apos;t be more than the bill.</p>}
-              {amountOk && shareOk && (
-                <p className="text-xs text-[var(--ink-3)]">
-                  You pay ₹{round2(amountNum).toLocaleString("en-IN")}; ₹{round2(share).toLocaleString("en-IN")} counts as
-                  your spending and friends owe you ₹{round2(amountNum - share).toLocaleString("en-IN")}.
-                </p>
-              )}
-            </div>
+          </div>
+          {mode === "mine" && (
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-bold">My share in ₹</span>
+              <input inputMode="decimal" value={mine} onChange={(e) => setMine(e.target.value.replace(/[^\d.]/g, ""))} placeholder="e.g. 350" className={`${FIELD} tnum`} />
+            </label>
           )}
-        </div>
-
-        <button
-          type="submit"
-          disabled={!canContinue}
-          className="min-h-12 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-40"
-        >
-          {appFirst ? "Choose the UPI app" : "Continue to pay"}
-        </button>
-        {appFirst && (
-          <Link href="/pay" className="text-center text-sm text-[var(--ink-3)] underline">
-            Paying a big shop? Scan its QR in Fintra instead
-          </Link>
-        )}
-      </form>
-    </div>
+          {amountOk && (
+            <p className="rounded-2xl bg-[var(--brand-bg)] px-4 py-3 text-sm">
+              {(() => {
+                const s = mode === "equal" ? round2(amountNum / people) : round2(Number(mine))
+                if (!Number.isFinite(s) || (mode === "mine" && mine === "")) return "Enter your share to see the split."
+                if (s > amountNum) return "Your share can't be more than the bill."
+                return `You pay ₹${fmt(round2(amountNum))}; ₹${fmt(s)} counts as your spending and friends owe you ₹${fmt(round2(amountNum - s))}.`
+              })()}
+            </p>
+          )}
+          <BigButton
+            onClick={() => {
+              setSplitOn(true)
+              setSheet(null)
+            }}
+          >
+            Done
+          </BigButton>
+          <BigButton
+            variant="secondary"
+            onClick={() => {
+              setSplitOn(false)
+              setSheet(null)
+            }}
+          >
+            Don&apos;t split this one
+          </BigButton>
+        </Sheet>
+      )}
+    </PayScreen>
   )
 }

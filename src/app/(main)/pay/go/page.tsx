@@ -1,18 +1,18 @@
 "use client"
 
-// Pay — hand-off to a UPI app.
+// Pay — choose the UPI app (prototype layout in FIN-41).
 //  - Big shop (verified merchant QR scanned in Fintra): the QR goes to the UPI
 //    app exactly as scanned; these payments aren't refused.
 //  - Everything else: the UPI app opens on its home screen and you scan or pick
 //    the person there. UPI refuses payments to personal IDs and small shops
 //    that another app starts ("exceeded the bank limit"), so Fintra never
 //    pre-fills those.
-// The payment is saved as pending first; PendingPaymentPrompt (or a matching
-// bank SMS) confirms it when you come back.
+// The payment is saved as pending first; the "Did it go through?" screen (or a
+// matching bank SMS) confirms it when you come back.
 
 import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Check, Copy, ExternalLink } from "lucide-react"
+import { Check, Copy } from "lucide-react"
 import { loadPayDraft, looksLikeMerchant, type PayDraft } from "@/lib/upiQr"
 import {
   PAY_FALLBACK_KEY,
@@ -26,16 +26,17 @@ import {
   type PendingPayment,
   type UpiApp,
 } from "@/lib/payFlow"
+import { BigButton, PayScreen } from "@/components/pay/ui"
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
-
-type Mode = "shop" | "app"
+const LAST_APP_KEY = "fintra-last-upi-app"
 
 export default function PayGoPage() {
   const router = useRouter()
   const [draft, setDraft] = useState<PayDraft | null>(null)
-  const [mode, setMode] = useState<Mode>("app")
   const [shopFailed, setShopFailed] = useState(false)
+  const [useShop, setUseShop] = useState(false)
+  const [lastApp, setLastApp] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -48,22 +49,24 @@ export default function PayGoPage() {
       return
     }
     setDraft(d)
-    // Back after the shop's QR didn't go through: pay in the UPI app instead.
     let failed = false
     try {
       failed = sessionStorage.getItem(PAY_FALLBACK_KEY) === "shop"
       sessionStorage.removeItem(PAY_FALLBACK_KEY)
+      setLastApp(localStorage.getItem(LAST_APP_KEY))
     } catch {}
     setShopFailed(failed)
-    setMode(!failed && !d.appFirst && looksLikeMerchant(d.target) && d.target.raw ? "shop" : "app")
+    setUseShop(!failed && !d.appFirst && looksLikeMerchant(d.target) && Boolean(d.target.raw))
   }, [router])
 
-  if (!draft) return <div className="mx-auto max-w-md px-5 pt-6" />
+  if (!draft) return <div className="min-h-full bg-[var(--brand)]" />
 
   const t = draft.target
   const amount = draft.amount as number
   const name = draft.payeeName || t.name || t.upiId || ""
   const canShop = !draft.appFirst && looksLikeMerchant(t) && Boolean(t.raw)
+  const forLine = [draft.purpose, draft.categoryName].filter(Boolean).join(" · ")
+  const apps = [...UPI_APPS].sort((a, b) => (a.id === lastApp ? -1 : b.id === lastApp ? 1 : 0))
 
   /** Saves the pending payment once; later taps reuse it. */
   async function handOff(how: Pick<PendingPayment, "method" | "appId" | "appLabel">) {
@@ -90,12 +93,15 @@ export default function PayGoPage() {
 
   const payShop = () =>
     run(async () => {
-      await handOff({ method: "shop" })
+      await handOff({ method: "shop", appLabel: "your UPI app" })
       openShopQr(t.raw as string)
     })
 
   const openApp = (app: UpiApp) =>
     run(async () => {
+      try {
+        localStorage.setItem(LAST_APP_KEY, app.id)
+      } catch {}
       // A scanned UPI ID is copied too, ready to paste in the app.
       if (t.upiId) setCopied(await copyText(t.upiId))
       await handOff({ method: "app", appId: app.id, appLabel: app.label })
@@ -103,110 +109,97 @@ export default function PayGoPage() {
     })
 
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-5 px-5 pb-28 pt-6">
-      <header>
-        <button
-          onClick={() => router.back()}
-          className="flex min-h-10 items-center gap-1 rounded-full pr-3 text-sm text-[var(--ink-3)] hover:bg-[var(--surface-2)]"
-        >
-          <ArrowLeft className="ml-2 h-5 w-5" aria-hidden />
-          Edit details
-        </button>
-      </header>
-
-      <section className="rounded-2xl border border-[var(--hairline)] p-5 text-center">
-        <p className="text-sm text-[var(--ink-3)]">Paying</p>
-        {name && <p className="mt-1 truncate text-lg font-medium text-[var(--ink)]">{name}</p>}
-        <p className="tnum mt-2 text-4xl font-semibold text-[var(--ink)]">{inr(amount)}</p>
-        <p className="mt-2 text-xs text-[var(--ink-3)]">
-          {[draft.categoryName, draft.purpose !== draft.categoryName && draft.purpose, draft.split && `your share ${inr(draft.split.share)}`]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      </section>
-
+    <PayScreen
+      hero={
+        <div className="flex flex-col gap-1 px-5 pb-6 pt-[calc(24px+env(safe-area-inset-top))]">
+          <span className="text-sm opacity-85">{name ? `Paying ${name}` : "Paying"}</span>
+          <span className="tnum text-[46px] font-extrabold tracking-tight">{inr(amount)}</span>
+          {forLine && <span className="text-[15px] opacity-90">For {forLine}</span>}
+          {draft.split && (
+            <span className="text-sm opacity-90">Your share {inr(draft.split.share)}, the rest is fronted for friends</span>
+          )}
+        </div>
+      }
+      footer={
+        <BigButton variant="secondary" onClick={() => router.back()}>
+          Back
+        </BigButton>
+      }
+    >
       {error && (
         <p role="alert" className="rounded-xl bg-[var(--neg-bg)] px-4 py-3 text-sm text-[var(--neg)]">
           {error}
         </p>
       )}
-
-      {mode === "shop" && (
-        <section className="space-y-3">
-          <button
-            onClick={payShop}
-            disabled={busy}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
-          >
-            Pay in your UPI app
-            <ExternalLink className="h-4 w-4" aria-hidden />
-          </button>
-          {t.amount == null && (
-            <p className="text-sm text-[var(--ink-2)]">
-              This QR has no amount: enter <strong className="tnum">{inr(amount)}</strong> in the UPI app.
-            </p>
-          )}
-          <button onClick={() => setMode("app")} className="text-sm text-[var(--ink-3)] underline">
-            Didn&apos;t work? Open your UPI app instead
-          </button>
-        </section>
+      {shopFailed && (
+        <p role="status" className="rounded-xl bg-[var(--surface-2)] px-4 py-3 text-sm text-[var(--ink-2)]">
+          The shop&apos;s QR didn&apos;t go through. Pay from inside your UPI app instead.
+        </p>
       )}
 
-      {mode === "app" && (
-        <section className="space-y-3">
-          {shopFailed && (
-            <p role="status" className="rounded-xl bg-[var(--surface-2)] px-4 py-3 text-sm text-[var(--ink-2)]">
-              The shop&apos;s QR didn&apos;t go through. Pay from inside your UPI app instead:
+      <h2 className="text-xl font-extrabold">Pay with</h2>
+      {useShop ? (
+        <>
+          <p className="-mt-2 text-[13px] text-[var(--ink-2)]">
+            The shop&apos;s QR goes to your UPI app as scanned{t.amount == null ? `; enter ${inr(amount)} there` : ", amount filled in"}. You only enter your UPI PIN.
+          </p>
+          <BigButton onClick={payShop} disabled={busy}>
+            Open my UPI app
+          </BigButton>
+          <button onClick={() => setUseShop(false)} className="text-sm font-bold text-[var(--brand)]">
+            Didn&apos;t work? Pick an app and scan there
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="-mt-2 text-[13px] text-[var(--ink-2)]">
+            {t.upiId
+              ? "It opens on its home screen with the UPI ID copied. Scan the QR there or paste the ID, pay, then come back."
+              : "It opens on its home screen. Scan the QR or pick the person there, pay, then come back."}
+          </p>
+          <ul className="flex flex-col gap-2">
+            {apps.map((a) => (
+              <li key={a.id}>
+                <button
+                  onClick={() => openApp(a)}
+                  disabled={busy}
+                  className={`flex min-h-14 w-full items-center gap-3 rounded-2xl border bg-[var(--surface)] px-4 text-left disabled:opacity-50 ${
+                    a.id === lastApp ? "border-[var(--brand)]" : "border-[var(--hairline)]"
+                  }`}
+                >
+                  <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--brand-bg)] text-sm font-extrabold text-[var(--brand)]">
+                    {a.label[0]}
+                  </span>
+                  <span className="flex-1 text-[15px] font-bold">{a.label}</span>
+                  {a.id === lastApp && <span className="text-xs font-bold text-[var(--brand)]">Last used</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+          {t.upiId && (
+            <button
+              onClick={async () => setCopied(await copyText(t.upiId))}
+              className="flex min-h-12 items-center justify-between gap-3 rounded-2xl bg-[var(--surface-2)] px-4 text-left"
+            >
+              <span className="truncate font-mono text-sm">{t.upiId}</span>
+              <span className="flex shrink-0 items-center gap-1 text-xs font-bold text-[var(--ink-2)]">
+                {copied ? <Check className="h-4 w-4 text-[var(--pos)]" /> : <Copy className="h-4 w-4" />}
+                {copied ? "Copied" : "Copy"}
+              </span>
+            </button>
+          )}
+          {manualApp && (
+            <p role="status" className="text-sm text-[var(--ink-2)]">
+              Open {manualApp} yourself, pay {inr(amount)}, then come back here.
             </p>
           )}
-          <div className="rounded-2xl border border-[var(--hairline)] p-4">
-            <p className="text-sm font-medium text-[var(--ink)]">Pay {inr(amount)} in your UPI app</p>
-            <p className="mt-1 text-xs text-[var(--ink-3)]">
-              {t.upiId
-                ? `It opens on its home screen with the UPI ID copied. Scan the QR there or paste ${t.upiId}, pay, then come back.`
-                : "It opens on its home screen. Scan the QR or pick the person there, pay, then come back."}
-            </p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {UPI_APPS.map((app) => (
-                <button
-                  key={app.id}
-                  onClick={() => openApp(app)}
-                  disabled={busy}
-                  className="min-h-11 rounded-xl bg-[var(--brand)] px-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
-                >
-                  {app.label}
-                </button>
-              ))}
-            </div>
-            {t.upiId && (
-              <button
-                onClick={async () => setCopied(await copyText(t.upiId))}
-                className="mt-3 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl bg-[var(--surface-2)] px-4 text-left"
-              >
-                <span className="truncate font-mono text-sm text-[var(--ink)]">{t.upiId}</span>
-                <span className="flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--ink-2)]">
-                  {copied ? <Check className="h-4 w-4 text-[var(--pos)]" /> : <Copy className="h-4 w-4" />}
-                  {copied ? "Copied" : "Copy"}
-                </span>
-              </button>
-            )}
-            {manualApp && (
-              <p role="status" className="mt-3 text-sm text-[var(--ink-2)]">
-                Open {manualApp} yourself, pay {inr(amount)}, then come back here.
-              </p>
-            )}
-          </div>
           {canShop && !shopFailed && (
-            <button onClick={() => setMode("shop")} className="text-sm text-[var(--ink-3)] underline">
+            <button onClick={() => setUseShop(true)} className="text-sm font-bold text-[var(--brand)]">
               Use the shop&apos;s QR instead
             </button>
           )}
-        </section>
+        </>
       )}
-
-      <p className="text-center text-xs text-[var(--ink-3)]">
-        When you come back, Fintra asks if the payment went through before logging it.
-      </p>
-    </div>
+    </PayScreen>
   )
 }

@@ -1,27 +1,50 @@
 "use client"
 
-// FIN-32: Logged — confirms what was saved, with Undo.
+// Pay — logged (FIN-32, prototype layout in FIN-41): what was saved, the split
+// line, how the category budget stands, and Done / See in Activity / Undo.
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { CheckCircle2, Undo2 } from "lucide-react"
+import { Check, Undo2, Users } from "lucide-react"
 import { deletePayment, type PendingPayment } from "@/lib/payFlow"
 import { PAY_DONE_KEY } from "@/components/pay/PendingPaymentPrompt"
+import { BigButton, CenterScreen, SummaryCard } from "@/components/pay/ui"
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
 
+interface Budgets {
+  overall: { amount: number; spent: number } | null
+  items: { categoryId: string; categoryName: string; amount: number; spent: number }[]
+}
+
 export default function PayDonePage() {
   const [done, setDone] = useState<PendingPayment | null | undefined>(undefined)
+  const [budgetLine, setBudgetLine] = useState<string | null>(null)
   const [undone, setUndone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let d: PendingPayment | null = null
     try {
-      setDone(JSON.parse(sessionStorage.getItem(PAY_DONE_KEY) ?? "null"))
-    } catch {
-      setDone(null)
-    }
+      d = JSON.parse(sessionStorage.getItem(PAY_DONE_KEY) ?? "null")
+    } catch {}
+    setDone(d)
+    if (!d) return
+    fetch("/api/budgets", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b: Budgets | null) => {
+        if (!b) return
+        const item = d!.categoryId ? b.items.find((i) => i.categoryId === d!.categoryId) : undefined
+        if (item) {
+          const left = item.amount - item.spent
+          setBudgetLine(left >= 0 ? `${inr(left)} left in ${item.categoryName} this month` : `${item.categoryName} is over budget by ${inr(-left)}`)
+        } else if (b.overall) {
+          const left = b.overall.amount - b.overall.spent
+          setBudgetLine(left >= 0 ? `${inr(left)} left of your monthly budget` : `Over your monthly budget by ${inr(-left)}`)
+        }
+      })
+      .catch(() => {})
   }, [])
 
   async function undo() {
@@ -34,6 +57,7 @@ export default function PayDonePage() {
       try {
         sessionStorage.removeItem(PAY_DONE_KEY)
       } catch {}
+      window.dispatchEvent(new Event("transaction-added"))
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't undo. Try again.")
     } finally {
@@ -41,72 +65,71 @@ export default function PayDonePage() {
     }
   }
 
-  if (done === undefined) return <div className="mx-auto max-w-md px-5 pt-6" />
-
-  const buttons = (
-    <div className="mt-8 grid w-full grid-cols-2 gap-3">
-      <Link
-        href="/dashboard"
-        className="flex min-h-12 items-center justify-center rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-[var(--primary-foreground)]"
-      >
-        Done
-      </Link>
-      <Link
-        href="/pay"
-        className="flex min-h-12 items-center justify-center rounded-xl border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)]"
-      >
-        Pay again
-      </Link>
-    </div>
-  )
+  if (done === undefined) return <div className="min-h-full" />
 
   if (!done) {
     return (
-      <div className="mx-auto flex max-w-md flex-col items-center px-5 pt-16 text-center">
+      <CenterScreen>
         <p className="text-[var(--ink-2)]">Nothing to show here.</p>
-        {buttons}
-      </div>
+        <Link href="/dashboard" className="flex min-h-14 items-center justify-center rounded-2xl bg-[var(--brand)] text-[17px] font-extrabold text-[var(--primary-foreground)]">
+          Done
+        </Link>
+      </CenterScreen>
     )
   }
 
-  const owed = Math.round((done.amount - done.share) * 100) / 100
+  const who = done.payeeName && done.payeeName !== "UPI payment" ? done.payeeName : null
+  const what = [done.purpose, who].filter(Boolean).join(" · ") || "UPI payment"
+  const isSplit = done.amount - done.share > 0.004
+
+  if (undone) {
+    return (
+      <CenterScreen>
+        <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--surface-2)] text-[var(--ink-2)]">
+          <Undo2 className="h-8 w-8" />
+        </span>
+        <h1 className="text-[32px] font-extrabold leading-[1.12] tracking-tight">Removed</h1>
+        <p className="text-[15px] text-[var(--ink-2)]">The {inr(done.amount)} payment{who ? ` to ${who}` : ""} is no longer logged.</p>
+        <Link href="/dashboard" className="flex min-h-14 items-center justify-center rounded-2xl bg-[var(--brand)] text-[17px] font-extrabold text-[var(--primary-foreground)]">
+          Done
+        </Link>
+      </CenterScreen>
+    )
+  }
 
   return (
-    <div className="mx-auto flex max-w-md flex-col items-center px-5 pb-28 pt-16 text-center">
-      {undone ? (
-        <>
-          <Undo2 className="h-12 w-12 text-[var(--ink-3)]" aria-hidden />
-          <h1 className="mt-4 text-xl font-semibold text-[var(--ink)]">Removed</h1>
-          <p className="mt-2 text-sm text-[var(--ink-2)]">
-            The {inr(done.amount)} payment to {done.payeeName} is no longer logged.
-          </p>
-        </>
-      ) : (
-        <>
-          <CheckCircle2 className="h-12 w-12 text-[var(--pos)]" aria-hidden />
-          <h1 className="mt-4 text-xl font-semibold text-[var(--ink)]">Logged</h1>
-          <p className="tnum mt-2 text-3xl font-semibold text-[var(--ink)]">{inr(done.amount)}</p>
-          <p className="mt-1 text-sm text-[var(--ink-2)]">
-            to {done.payeeName}
-            {done.categoryName ? ` · ${done.categoryName}` : ""}
-          </p>
-          {owed > 0 && (
-            <p className="mt-3 text-sm text-[var(--ink-2)]">
-              Your share {inr(done.share)} · friends owe you <span className="tnum font-medium">{inr(owed)}</span>
-            </p>
-          )}
-          {error && <p className="mt-3 text-sm text-[var(--neg)]">{error}</p>}
-          <button
-            onClick={undo}
-            disabled={busy}
-            className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-medium text-[var(--ink-2)] hover:bg-[var(--surface-2)] disabled:opacity-50"
-          >
-            <Undo2 className="h-4 w-4" aria-hidden />
-            Undo
-          </button>
-        </>
+    <CenterScreen>
+      <span aria-hidden className="flex h-16 w-16 items-center justify-center rounded-full bg-[var(--pos-bg)] text-[var(--pos)]">
+        <Check className="h-8 w-8" strokeWidth={3} />
+      </span>
+      <h1 className="text-[32px] font-extrabold leading-[1.12] tracking-tight">{isSplit ? "Paid, split and logged" : "Paid and logged"}</h1>
+      <SummaryCard
+        label={isSplit ? "You paid" : "Logged"}
+        amount={inr(done.amount)}
+        line1={what}
+        line2={`${done.categoryName ? `${done.categoryName} · ` : ""}today`}
+      />
+      {isSplit && (
+        <div className="flex items-center gap-2.5 rounded-2xl bg-[var(--brand-bg)] px-4 py-3 text-sm">
+          <Users className="h-4 w-4 shrink-0 text-[var(--brand)]" aria-hidden />
+          <span>
+            Your share {inr(done.share)} counts as spending; friends owe you {inr(Math.round((done.amount - done.share) * 100) / 100)}.
+          </span>
+        </div>
       )}
-      {buttons}
-    </div>
+      {budgetLine && <p className="text-sm text-[var(--ink-2)]">{budgetLine}</p>}
+      {error && <p className="text-sm text-[var(--neg)]">{error}</p>}
+      <Link href="/dashboard" className="flex min-h-14 items-center justify-center rounded-2xl bg-[var(--brand)] text-[17px] font-extrabold text-[var(--primary-foreground)]">
+        Done
+      </Link>
+      <div className="grid grid-cols-2 gap-2">
+        <Link href="/transactions" className="flex min-h-[52px] items-center justify-center rounded-2xl border border-[var(--hairline-strong)] bg-[var(--surface)] text-base font-bold">
+          See in Activity
+        </Link>
+        <BigButton variant="secondary" onClick={undo} disabled={busy}>
+          Undo
+        </BigButton>
+      </div>
+    </CenterScreen>
   )
 }

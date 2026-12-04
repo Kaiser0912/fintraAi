@@ -16,6 +16,7 @@ import {
 } from "@/lib/payFlow"
 import { clearPayDraft } from "@/lib/upiQr"
 import { confirmationFor, forgetCaptured } from "@/lib/autoLog"
+import { BigButton, CenterScreen, SummaryCard } from "@/components/pay/ui"
 
 export const PAY_DONE_KEY = "fintra-pay-done"
 
@@ -28,6 +29,8 @@ export function PendingPaymentPrompt() {
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** After "No": the payment that didn't go through (shows "Nothing was logged"). */
+  const [failed, setFailed] = useState<PendingPayment | null>(null)
 
   const refresh = useCallback(() => {
     const p = loadPending()
@@ -100,6 +103,40 @@ export function PendingPaymentPrompt() {
     }
   }, [refresh, confirm])
 
+  if (failed) {
+    return (
+      <div className="fixed inset-0 z-50 overflow-y-auto bg-[var(--app-bg)]" role="dialog" aria-modal="true" aria-labelledby="pay-failed">
+        <CenterScreen>
+          <h1 id="pay-failed" className="text-[32px] font-extrabold leading-[1.12] tracking-tight text-[var(--ink)]">
+            Nothing was logged.
+          </h1>
+          <p className="text-[15px] text-[var(--ink-2)]">
+            The payment of {inr(failed.amount)}
+            {failed.payeeName && failed.payeeName !== "UPI payment" ? ` to ${failed.payeeName}` : ""} didn&apos;t go through, so your
+            ledger is unchanged.
+          </p>
+          <BigButton
+            onClick={() => {
+              setFailed(null)
+              router.push("/pay/go")
+            }}
+          >
+            Try again
+          </BigButton>
+          <BigButton
+            variant="secondary"
+            onClick={() => {
+              setFailed(null)
+              router.push("/dashboard")
+            }}
+          >
+            Back to Home
+          </BigButton>
+        </CenterScreen>
+      </div>
+    )
+  }
+
   if (!pending || !open || pathname?.startsWith("/pay/done")) return null
 
   async function yes() {
@@ -132,6 +169,8 @@ export function PendingPaymentPrompt() {
         } catch {}
         if (pathname === "/pay/go") window.location.reload()
         else router.push("/pay/go")
+      } else {
+        setFailed(pending)
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't remove it. Try again.")
@@ -140,35 +179,30 @@ export function PendingPaymentPrompt() {
     }
   }
 
+  const who = pending.payeeName && pending.payeeName !== "UPI payment" ? pending.payeeName : null
+  const what = [pending.purpose, who].filter(Boolean).join(" · ") || "UPI payment"
+
+  // Full screen on phones, like the prototype's "Paid?" step; a dialog on desktop.
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="pay-q">
-      <div className="w-full max-w-md rounded-t-3xl bg-[var(--app-bg)] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl">
-        <h2 id="pay-q" className="text-lg font-semibold text-[var(--ink)]">
-          Did it go through?
-        </h2>
-        <p className="mt-1 text-sm text-[var(--ink-2)]">
-          <span className="tnum font-medium">{inr(pending.amount)}</span> to {pending.payeeName}
-        </p>
-        {error && <p className="mt-3 text-sm text-[var(--neg)]">{error}</p>}
-        <div className="mt-5 flex flex-col gap-2">
-          <button
-            onClick={yes}
-            disabled={busy}
-            className="min-h-12 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
-          >
-            Yes, it&apos;s paid
+    <div className="fixed inset-0 z-50 overflow-y-auto bg-[var(--app-bg)] sm:flex sm:items-center sm:justify-center sm:bg-[color-mix(in_oklab,var(--ink)_50%,transparent)]" role="dialog" aria-modal="true" aria-labelledby="pay-q">
+      <div className="min-h-full sm:min-h-0 sm:w-full sm:max-w-md sm:rounded-[26px] sm:bg-[var(--app-bg)]">
+        <CenterScreen>
+          <span className="text-sm text-[var(--ink-2)]">Welcome back{pending.appLabel ? ` from ${pending.appLabel}` : ""}</span>
+          <h1 id="pay-q" className="text-[32px] font-extrabold leading-[1.12] tracking-tight text-[var(--ink)]">
+            Did the payment go through?
+          </h1>
+          <SummaryCard amount={inr(pending.amount)} line1={what} line2={`${pending.categoryName ? `${pending.categoryName} · ` : ""}today`} />
+          {error && <p className="text-sm text-[var(--neg)]">{error}</p>}
+          <BigButton onClick={yes} disabled={busy}>
+            Yes, paid. Log it
+          </BigButton>
+          <BigButton variant="secondary" onClick={no} disabled={busy}>
+            No, it didn&apos;t go through
+          </BigButton>
+          <button onClick={() => setOpen(false)} disabled={busy} className="min-h-11 text-sm font-semibold text-[var(--ink-3)]">
+            Not yet, ask me later
           </button>
-          <button
-            onClick={no}
-            disabled={busy}
-            className="min-h-12 rounded-xl border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)] disabled:opacity-50"
-          >
-            No, it failed
-          </button>
-          <button onClick={() => setOpen(false)} disabled={busy} className="min-h-11 text-sm text-[var(--ink-3)]">
-            Not yet — ask me later
-          </button>
-        </div>
+        </CenterScreen>
       </div>
     </div>
   )
