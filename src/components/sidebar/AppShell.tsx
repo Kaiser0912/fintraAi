@@ -19,8 +19,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         <div className="flex-1 flex min-h-0 flex-col min-w-0">
           <Header />
-          {/* Bottom padding on mobile reserves space for the fixed bottom nav */}
-          <main className="min-h-0 flex-1 overflow-y-auto pb-20 lg:pb-0">
+          {/* Bottom padding on mobile reserves space for the fixed tab bar */}
+          <main className="min-h-0 flex-1 overflow-y-auto pb-[calc(78px+env(safe-area-inset-bottom))] lg:pb-0">
             {children}
           </main>
         </div>
