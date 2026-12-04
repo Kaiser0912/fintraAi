@@ -2,6 +2,7 @@
 
 import { PendingPaymentPrompt } from "@/components/pay/PendingPaymentPrompt";
 import { AutoLogPrompt } from "@/components/pay/AutoLogPrompt";
+import { PaySomeoneDialog } from "@/components/pay/PaySomeoneDialog";
 import { Sidebar } from "@/components/sidebar/Sidebar";
 import { Header } from "@/components/sidebar/Header";
 import { BottomNav } from "@/components/sidebar/BottomNav";
@@ -30,6 +31,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <RecurringCatchup />
         <PendingPaymentPrompt />
         <AutoLogPrompt />
+        <PaySomeoneDialog />
       </div>
     </QuickAddProvider>
   );

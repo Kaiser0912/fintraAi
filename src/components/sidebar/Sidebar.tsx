@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { getUserDisplay } from "@/utils/userDisplay";
-import { NAV_TABS, PAY_HREF, isActive, useNeedsPurposeCount } from "./nav";
+import { NAV_TABS, isActive, useNeedsPurposeCount } from "./nav";
+import { OPEN_PAY_SOMEONE } from "@/components/pay/PaySomeoneDialog";
 
 const inr = (n: number) => `₹${Math.round(Math.abs(n)).toLocaleString("en-IN")}`;
 
@@ -57,12 +58,13 @@ export function Sidebar() {
         <span className="text-[22px] font-extrabold tracking-tight text-[var(--ink)]">Fintra</span>
       </Link>
 
-      <Link
-        href={PAY_HREF}
+      {/* Desktop can't open a UPI app: Pay someone shows a QR for the phone (FIN-37) */}
+      <button
+        onClick={() => window.dispatchEvent(new Event(OPEN_PAY_SOMEONE))}
         className="flex min-h-[52px] items-center justify-center rounded-2xl bg-[var(--brand)] text-base font-extrabold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--brand-hover)]"
       >
         Pay someone
-      </Link>
+      </button>
 
       <nav className="flex flex-col gap-1">
         {items.map((item) => {
