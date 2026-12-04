@@ -334,7 +334,7 @@ export function HomeScreen() {
         )}
         <ul className="divide-y divide-[var(--hairline)]">
           {recentTransactions.slice(0, 5).map((t) => {
-            const title = t.type === "transfer" ? t.counterparty || "Transfer" : t.description || t.category?.name || "Entry"
+            const title = t.type === "transfer" ? t.counterparty || "Transfer" : t.description || t.counterparty || t.category?.name || "Entry"
             const sub = [
               new Date(t.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" }),
               t.type === "transfer" ? (t.transferDirection === "in" ? "Paid you back" : "You paid back") : t.category?.name,

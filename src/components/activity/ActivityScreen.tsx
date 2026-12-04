@@ -46,7 +46,7 @@ function dayLabel(iso: string) {
 }
 
 function describe(t: Tx) {
-  const title = t.type === "transfer" ? t.counterparty || "Transfer" : t.description || t.category?.name || "Entry"
+  const title = t.type === "transfer" ? t.counterparty || "Transfer" : t.description || t.counterparty || t.category?.name || "Entry"
   const sub = t.type === "transfer" ? (t.transferDirection === "in" ? "Paid you back" : "You paid back") : (t.category?.name ?? "")
   let badge: string | null = null
   if (t.status === "pending") badge = "Waiting to confirm"

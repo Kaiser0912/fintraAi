@@ -26,6 +26,8 @@ const ledgerFields = {
   source: z.enum(TX_SOURCES).optional(),
   needsPurpose: z.boolean().optional(),
   payeeId: z.string().uuid().nullable().optional(),
+  // Who was paid, as the bank SMS names them (FIN-22); transfers use it for the friend.
+  counterparty: z.string().trim().max(80).nullable().optional(),
 };
 
 const baseFields = {
@@ -81,6 +83,7 @@ const COLUMN: Record<string, string> = {
   source: "source",
   needsPurpose: "needs_purpose",
   payeeId: "payee_id",
+  counterparty: "counterparty",
 };
 
 /** Maps validated camelCase input to DB columns, keeping only provided keys. */

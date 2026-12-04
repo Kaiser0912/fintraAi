@@ -49,7 +49,7 @@ export function AutoLogSection() {
             {support === "web" && "Available in the Fintra Android app."}
             {support === "update-app" && "Install the latest Fintra app to use this."}
             {support === "ready" &&
-              "Optional. Reads your bank's debit SMS on your phone to confirm payments and catch ones you forgot to log, and asks before logging anything. Only bank senders that mention a debit are read; OTPs and personal messages are never kept."}
+              "Optional. Reads your bank's debit SMS on your phone: payments you made in Fintra are confirmed, and ones made elsewhere are added to your Home inbox for you to label. Only bank senders that mention a debit are read; OTPs and personal messages are never kept."}
           </p>
         </div>
         {support === "ready" && (
