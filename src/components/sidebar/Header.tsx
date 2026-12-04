@@ -40,7 +40,12 @@ export function Header() {
   })();
 
   return (
-    <header className="sticky top-0 z-10 flex h-16 w-full items-center justify-between border-b border-[var(--hairline)] bg-[var(--app-bg)]/90 px-4 backdrop-blur-md lg:h-[72px] lg:border-b-0 lg:px-8">
+    <header
+      className={`sticky top-0 z-10 h-16 w-full items-center justify-between border-b border-[var(--hairline)] bg-[var(--app-bg)]/90 px-4 backdrop-blur-md lg:flex lg:h-[72px] lg:border-b-0 lg:px-8 ${
+        // Pay screens are full-bleed on phones (own back buttons), like the prototype.
+        pathname.startsWith("/pay") ? "hidden" : "flex"
+      }`}
+    >
       <div className="flex min-w-0 items-center gap-2">
         {onSettings && (
           <button

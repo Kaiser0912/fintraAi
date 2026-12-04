@@ -67,9 +67,11 @@ export interface PendingPayment {
   share: number // what counts for you
   payeeName: string
   categoryName: string | null
+  categoryId?: string | null
+  purpose?: string | null
   /** When you left for the UPI app. */
   handedOffAt: number
-  /** How it was handed off; a failed "quick" pay blocks that app. */
+  /** How it was handed off: the shop's QR as scanned, or the UPI app's home screen. */
   method?: "shop" | "app"
   /** App-first with no name or purpose: take the payee's name from the bank SMS. */
   nameFromBank?: boolean
@@ -158,6 +160,8 @@ export async function createPendingPayment(draft: PayDraft): Promise<PendingPaym
     share,
     payeeName,
     categoryName: draft.categoryName ?? null,
+    categoryId: draft.categoryId ?? null,
+    purpose: draft.purpose ?? null,
     handedOffAt: Date.now(),
     nameFromBank: Boolean(draft.appFirst && !draft.purpose && !draft.payeeName),
   }

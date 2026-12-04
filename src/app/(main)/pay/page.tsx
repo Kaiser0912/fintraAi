@@ -1,19 +1,41 @@
 "use client"
 
-// FIN-9: Scan to pay — step 1. Reads a UPI QR with the camera (or from a photo,
-// or a typed UPI ID) and hands the payee to the next step.
+// Pay — scan (FIN-9, restyled to the prototype in FIN-41). Reads a UPI QR with
+// the camera (or a photo, or a typed UPI ID), or "Pay again" a saved payee.
+// Hands the payee to the details screen.
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { Camera, ImageUp, Keyboard, X } from "lucide-react"
+import { Camera, ChevronRight, ImageUp, Keyboard, X } from "lucide-react"
 import { decodeCanvas, decodeImageFile } from "@/lib/qrDecode"
 import { isUpiId, parseUpiQr, savePayDraft, targetFromUpiId, type UpiTarget } from "@/lib/upiQr"
+import { useQuickAdd } from "@/components/common/QuickAddProvider"
+import { FIELD } from "@/components/shared/Sheet"
 
 type CamState = "starting" | "scanning" | "blocked" | "unavailable"
 
+interface Payee {
+  id: string
+  name: string
+  upiId: string
+  kind: "merchant" | "personal"
+  recentPurposes: string[]
+  lastPaidAt: string | null
+}
+
+function lastLine(p: Payee) {
+  const purpose = p.recentPurposes[0]
+  if (!p.lastPaidAt) return purpose ?? p.upiId
+  const d = new Date(p.lastPaidAt)
+  const days = Math.floor((Date.now() - d.getTime()) / 86_400_000)
+  const when = days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? `${days} days ago` : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+  return purpose ? `${purpose} · ${when}` : `Last paid ${when}`
+}
+
 export default function ScanToPayPage() {
   const router = useRouter()
+  const { openAdd } = useQuickAdd()
   const videoRef = useRef<HTMLVideoElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
@@ -23,6 +45,14 @@ export default function ScanToPayPage() {
   const [manual, setManual] = useState(false)
   const [upiId, setUpiId] = useState("")
   const [name, setName] = useState("")
+  const [payees, setPayees] = useState<Payee[]>([])
+
+  useEffect(() => {
+    fetch("/api/payees?limit=6", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => setPayees(d?.data ?? []))
+      .catch(() => {})
+  }, [])
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
@@ -30,12 +60,12 @@ export default function ScanToPayPage() {
   }, [])
 
   const accept = useCallback(
-    (target: UpiTarget) => {
+    (target: UpiTarget, payeeName?: string) => {
       if (doneRef.current) return
       doneRef.current = true
       stopCamera()
       navigator.vibrate?.(40)
-      savePayDraft(target)
+      savePayDraft(target, payeeName ? { payeeName } : {})
       router.push("/pay/payee")
     },
     [router, stopCamera]
@@ -78,8 +108,8 @@ export default function ScanToPayPage() {
         setCam("scanning")
         tick()
       } catch (e) {
-        const name = (e as { name?: string })?.name
-        setCam(name === "NotAllowedError" || name === "SecurityError" ? "blocked" : "unavailable")
+        const err = (e as { name?: string })?.name
+        setCam(err === "NotAllowedError" || err === "SecurityError" ? "blocked" : "unavailable")
       }
     }
 
@@ -136,113 +166,124 @@ export default function ScanToPayPage() {
     if (target) accept(target)
   }
 
+  function payAgain(p: Payee) {
+    const target = targetFromUpiId(p.upiId, p.name)
+    // A saved payee has no scanned QR, so it pays app-first (UPI ID copied).
+    if (target) accept(target, p.name)
+  }
+
   return (
-    <div className="mx-auto flex max-w-md flex-col gap-5 px-5 pb-28 pt-6">
-      <header className="flex items-center justify-between">
-        <div>
-          <h1 className="text-xl font-semibold text-[var(--ink)]">Scan to pay</h1>
-          <p className="text-sm text-[var(--ink-3)]">Point at a shop&apos;s or friend&apos;s UPI QR.</p>
+    <div className="mx-auto flex min-h-full max-w-md flex-col bg-[var(--brand)] text-[var(--primary-foreground)] lg:my-8 lg:min-h-0 lg:overflow-hidden lg:rounded-[28px]">
+      <div className="flex items-start justify-between gap-3 px-5 pt-[calc(22px+env(safe-area-inset-top))]">
+        <div className="flex flex-col gap-1">
+          <span className="text-sm opacity-85">Scan any UPI QR</span>
+          <h1 className="text-[28px] font-extrabold leading-[1.15] tracking-tight">
+            Say what it&apos;s for.
+            <br />
+            We&apos;ll log it for you.
+          </h1>
         </div>
         <button
           onClick={() => router.back()}
           aria-label="Close"
-          className="flex h-10 w-10 items-center justify-center rounded-full text-[var(--ink-3)] hover:bg-[var(--surface-2)]"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-[14px] bg-white/15"
         >
           <X className="h-5 w-5" />
         </button>
-      </header>
+      </div>
 
       {!manual && (
-        <div className="relative aspect-square w-full overflow-hidden rounded-2xl bg-black">
-          <video ref={videoRef} playsInline muted className="h-full w-full object-cover" />
+        <div className="relative mx-5 my-[18px] h-[220px] shrink-0 overflow-hidden rounded-[26px] border-2 border-dashed border-white/55 bg-white/10">
+          <video ref={videoRef} playsInline muted className={`h-full w-full object-cover ${cam === "scanning" ? "" : "invisible"}`} />
           {cam === "scanning" && (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-              <div className="h-3/5 w-3/5 rounded-2xl border-[3px] border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.35)]" />
+              <div className="h-[150px] w-[150px] rounded-2xl border-[3px] border-white/90 shadow-[0_0_0_9999px_rgba(0,0,0,0.3)]" />
             </div>
           )}
           {cam !== "scanning" && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center text-white/90">
-              <Camera className="h-8 w-8 opacity-80" />
-              <p className="text-sm">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-6 text-center">
+              <Camera className="h-9 w-9 opacity-90" aria-hidden />
+              <p className="text-[15px] font-bold">
                 {cam === "starting" && "Starting the camera…"}
-                {cam === "blocked" && "Camera access is off for Fintra. Allow it in your phone's settings, or use a photo or the UPI ID below."}
-                {cam === "unavailable" && "No camera available here. Use a photo or type the UPI ID."}
+                {cam === "blocked" && "Camera access is off"}
+                {cam === "unavailable" && "No camera here"}
               </p>
+              {cam !== "starting" && <p className="text-[13px] opacity-85">Use a photo of the QR or type the UPI ID below.</p>}
             </div>
           )}
           <canvas ref={canvasRef} className="hidden" />
         </div>
       )}
 
-      {message && (
-        <p role="status" className="rounded-xl bg-[var(--neg-bg)] px-4 py-3 text-sm text-[var(--neg)]">
-          {message}
-        </p>
-      )}
+      <div className="flex flex-1 flex-col gap-2.5 rounded-t-[26px] bg-[var(--app-bg)] px-5 pb-6 pt-[18px] text-[var(--ink)]">
+        {message && (
+          <p role="status" className="rounded-xl bg-[var(--neg-bg)] px-4 py-3 text-sm text-[var(--neg)]">
+            {message}
+          </p>
+        )}
 
-      {manual ? (
-        <form onSubmit={onManual} className="space-y-3 rounded-2xl border border-[var(--hairline)] p-4">
-          <label className="block space-y-1">
-            <span className="text-sm font-medium text-[var(--ink)]">UPI ID</span>
-            <input
-              value={upiId}
-              onChange={(e) => setUpiId(e.target.value)}
-              placeholder="name@bank"
-              autoCapitalize="none"
-              autoCorrect="off"
-              autoFocus
-              className="w-full rounded-lg border border-[var(--hairline)] bg-transparent px-3 py-2.5 text-sm"
-            />
-          </label>
-          <label className="block space-y-1">
-            <span className="text-sm font-medium text-[var(--ink)]">Name (optional)</span>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Who you're paying"
-              className="w-full rounded-lg border border-[var(--hairline)] bg-transparent px-3 py-2.5 text-sm"
-            />
-          </label>
-          {upiId && !isUpiId(upiId) && <p className="text-xs text-[var(--neg)]">A UPI ID looks like name@bank.</p>}
-          <div className="flex gap-2">
-            <button
-              type="submit"
-              disabled={!isUpiId(upiId)}
-              className="flex-1 rounded-xl bg-[var(--brand)] px-4 py-3 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-40"
-            >
-              Continue
-            </button>
-            <button
-              type="button"
-              onClick={() => setManual(false)}
-              className="rounded-xl border border-[var(--hairline)] px-4 py-3 text-sm"
-            >
-              Scan instead
+        {manual ? (
+          <form onSubmit={onManual} className="flex flex-col gap-3 rounded-2xl bg-[var(--surface)] p-4">
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-bold">UPI ID</span>
+              <input value={upiId} onChange={(e) => setUpiId(e.target.value)} placeholder="name@bank" autoCapitalize="none" autoCorrect="off" autoFocus className={FIELD} />
+            </label>
+            <label className="flex flex-col gap-1.5">
+              <span className="text-sm font-bold">Name (optional)</span>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Who you're paying" className={FIELD} />
+            </label>
+            {upiId && !isUpiId(upiId) && <p className="text-xs text-[var(--neg)]">A UPI ID looks like name@bank.</p>}
+            <div className="grid grid-cols-[1fr_auto] gap-2">
+              <button type="submit" disabled={!isUpiId(upiId)} className="min-h-12 rounded-xl bg-[var(--brand)] px-4 text-sm font-extrabold text-[var(--primary-foreground)] disabled:opacity-40">
+                Continue
+              </button>
+              <button type="button" onClick={() => setManual(false)} className="min-h-12 rounded-xl border border-[var(--hairline-strong)] px-4 text-sm font-bold">
+                Scan instead
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex min-h-12 cursor-pointer items-center justify-center gap-2 rounded-2xl border border-[var(--hairline-strong)] bg-[var(--surface)] px-3 text-sm font-bold">
+              <ImageUp className="h-4 w-4" aria-hidden />
+              From a photo
+              <input type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
+            </label>
+            <button onClick={() => setManual(true)} className="flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-[var(--hairline-strong)] bg-[var(--surface)] px-3 text-sm font-bold">
+              <Keyboard className="h-4 w-4" aria-hidden />
+              Enter UPI ID
             </button>
           </div>
-        </form>
-      ) : (
-        <div className="grid grid-cols-2 gap-3">
-          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-[var(--hairline)] px-3 py-3 text-sm font-medium text-[var(--ink)]">
-            <ImageUp className="h-4 w-4" />
-            Scan from a photo
-            <input type="file" accept="image/*" className="hidden" onChange={(e) => onPhoto(e.target.files?.[0])} />
-          </label>
-          <button
-            onClick={() => setManual(true)}
-            className="flex items-center justify-center gap-2 rounded-xl border border-[var(--hairline)] px-3 py-3 text-sm font-medium text-[var(--ink)]"
-          >
-            <Keyboard className="h-4 w-4" />
-            Enter UPI ID
+        )}
+
+        <div className="mt-2 flex items-baseline justify-between">
+          <h2 className="text-base font-extrabold">Pay again</h2>
+          <button onClick={() => openAdd("expense")} className="text-[13px] font-bold text-[var(--brand)]">
+            Paid in cash? Log it
           </button>
         </div>
-      )}
+        {payees.length === 0 && <p className="text-sm text-[var(--ink-2)]">People and shops you pay show up here.</p>}
+        <ul className="flex flex-col gap-2">
+          {payees.map((p) => (
+            <li key={p.id}>
+              <button onClick={() => payAgain(p)} className="flex w-full items-center gap-3 rounded-2xl bg-[var(--surface)] px-4 py-3 text-left">
+                <span aria-hidden className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--brand-bg)] text-base font-extrabold text-[var(--brand)]">
+                  {p.name[0]?.toUpperCase()}
+                </span>
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="truncate text-sm font-bold">{p.name}</span>
+                  <span className="truncate text-xs text-[var(--ink-3)]">{lastLine(p)}</span>
+                </span>
+                <ChevronRight className="h-4 w-4 shrink-0 text-[var(--ink-3)]" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
 
-      {!manual && (
-        <Link href="/pay/start" className="text-center text-sm text-[var(--ink-3)] underline">
+        <Link href="/pay/start" className="mt-1 text-center text-sm font-bold text-[var(--brand)]">
           Paying a friend or small shop? Pay without scanning
         </Link>
-      )}
+      </div>
     </div>
   )
 }
