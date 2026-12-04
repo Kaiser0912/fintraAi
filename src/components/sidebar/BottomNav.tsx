@@ -1,53 +1,45 @@
 "use client"
 
+// Phone tab bar (FIN-10): Home, Activity, a raised Pay button, Shared, Ask.
+// Active tab: brand colour with its icon in a soft pill. Hidden inside the
+// pay flow and on Settings.
+
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { LayoutGrid, CreditCard, MessageSquare, Settings, Plus } from "lucide-react"
+import { IndianRupee } from "lucide-react"
 import { cn } from "@/lib/utils"
-import { useQuickAdd } from "@/components/common/QuickAddProvider"
-
-const tabs = [
-  { name: "Home", href: "/dashboard", icon: LayoutGrid },
-  { name: "Activity", href: "/transactions", icon: CreditCard },
-  { name: "Chat", href: "/chat", icon: MessageSquare },
-  { name: "Settings", href: "/settings", icon: Settings },
-]
+import { NAV_TABS, PAY_HREF, hideTabs, isActive } from "./nav"
 
 export function BottomNav() {
   const pathname = usePathname()
-  const { openAdd } = useQuickAdd()
+  if (hideTabs(pathname)) return null
+
+  const [home, activity, shared, ask] = NAV_TABS
 
   return (
     <nav
-      className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-[var(--hairline)] bg-[var(--surface)]/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="lg:hidden fixed inset-x-0 bottom-0 z-40 border-t border-[var(--hairline)] bg-[var(--surface)] pb-[env(safe-area-inset-bottom)]"
       aria-label="Primary"
     >
-      <div className="grid h-16 grid-cols-5 items-center">
-        {tabs.slice(0, 2).map((t) => (
-          <Tab key={t.href} {...t} active={isActive(pathname, t.href)} />
-        ))}
+      <div className="grid h-[78px] grid-cols-5 items-center">
+        <Tab {...home} active={isActive(pathname, home.href)} />
+        <Tab {...activity} active={isActive(pathname, activity.href)} />
 
-        {/* Center add — opens the transaction modal directly (palette is desktop ⌘K) */}
         <div className="flex items-center justify-center">
-          <button
-            onClick={() => openAdd("expense")}
-            aria-label="Add transaction"
-            className="cursor-pointer -mt-6 flex h-14 w-14 items-center justify-center rounded-full bg-[var(--brand)] text-[var(--primary-foreground)] shadow-sm transition-transform duration-150 ease-out active:scale-95"
+          <Link
+            href={PAY_HREF}
+            aria-label="Pay"
+            className="-mt-[18px] flex h-[60px] w-[60px] items-center justify-center rounded-full border-4 border-[var(--app-bg)] bg-[var(--brand)] text-[var(--primary-foreground)] shadow-[0_6px_16px_color-mix(in_oklab,var(--ink)_22%,transparent)] transition-transform duration-150 ease-out active:scale-95"
           >
-            <Plus className="h-6 w-6" aria-hidden />
-          </button>
+            <IndianRupee className="h-6 w-6" aria-hidden />
+          </Link>
         </div>
 
-        {tabs.slice(2).map((t) => (
-          <Tab key={t.href} {...t} active={isActive(pathname, t.href)} />
-        ))}
+        <Tab {...shared} active={isActive(pathname, shared.href)} />
+        <Tab {...ask} active={isActive(pathname, ask.href)} />
       </div>
     </nav>
   )
-}
-
-function isActive(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(href)
 }
 
 function Tab({
@@ -66,11 +58,19 @@ function Tab({
       href={href}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex h-full flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors duration-150 ease-out",
+        "flex h-full flex-col items-center justify-center gap-1 text-[11px] font-bold transition-colors duration-150 ease-out",
         active ? "text-[var(--brand)]" : "text-[var(--ink-3)]"
       )}
     >
-      <Icon className="h-5 w-5" aria-hidden />
+      <span
+        aria-hidden
+        className={cn(
+          "flex h-[30px] w-12 items-center justify-center rounded-[15px] transition-colors duration-150",
+          active ? "bg-[var(--brand-bg)]" : "bg-transparent"
+        )}
+      >
+        <Icon className="h-[22px] w-[22px]" />
+      </span>
       {name}
     </Link>
   )

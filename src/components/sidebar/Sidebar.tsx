@@ -1,8 +1,13 @@
 "use client";
 
+// Desktop sidebar (FIN-10): wordmark, Pay someone, Home (with the
+// needs-purpose count), Activity, Shared, Ask Fintra, Settings, a small
+// "Shared this month" card, and the account menu.
+
 import Link from "next/link";
+import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, CreditCard, MessageSquare, LogOut, Settings as SettingsIcon } from "lucide-react";
+import { LogOut, Settings as SettingsIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -13,95 +18,115 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { getUserDisplay } from "@/utils/userDisplay";
+import { NAV_TABS, PAY_HREF, isActive, useNeedsPurposeCount } from "./nav";
 
-const navItems = [
-  { name: "Dashboard", href: "/dashboard", icon: LayoutGrid },
-  { name: "Transactions", href: "/transactions", icon: CreditCard },
-  { name: "Chat", href: "/chat", icon: MessageSquare },
-  { name: "Settings", href: "/settings", icon: SettingsIcon },
-];
+const inr = (n: number) => `₹${Math.round(Math.abs(n)).toLocaleString("en-IN")}`;
 
 export function Sidebar() {
   const pathname = usePathname();
   const { user, signOut } = useAuth();
+  const needsPurpose = useNeedsPurposeCount();
+  const [shared, setShared] = useState<{ fronted: number; gotBack: number } | null>(null);
+
+  useEffect(() => {
+    const load = () =>
+      fetch("/api/shared", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => d && setShared({ fronted: d.fronted, gotBack: d.gotBack }))
+        .catch(() => {});
+    load();
+    window.addEventListener("transaction-added", load);
+    return () => window.removeEventListener("transaction-added", load);
+  }, []);
 
   const { displayName, email, avatarUrl, initials } = getUserDisplay(user);
+  const items = [
+    ...NAV_TABS.map((t) => ({ name: "desktopName" in t ? t.desktopName : t.name, href: t.href, icon: t.icon })),
+    { name: "Settings", href: "/settings", icon: SettingsIcon },
+  ];
 
   return (
     <aside
-      className={cn(
-        // Desktop-only rail. On mobile/tablet the bottom tab bar handles nav.
-        "hidden lg:flex sticky top-0 z-auto w-[248px] h-screen",
-        "flex-col justify-between",
-        "bg-[var(--app-bg)] border-r border-[var(--hairline)]"
-      )}
+      className="hidden lg:flex sticky top-0 h-screen w-[248px] shrink-0 flex-col gap-5 border-r border-[var(--hairline)] bg-[var(--surface)] px-[18px] py-6"
       aria-label="Sidebar navigation"
     >
-      {/* Top: wordmark + navigation */}
-      <div>
-        <div className="px-8 pt-8 pb-10">
-          <Link href="/" className="inline-block">
-            <span className="font-display text-[22px] font-semibold tracking-tight text-[var(--ink)]">
-              Fintra
-            </span>
-          </Link>
-        </div>
+      <Link href="/dashboard" className="flex items-center gap-2.5 px-1">
+        <span aria-hidden className="flex h-[38px] w-[38px] items-center justify-center rounded-xl bg-[var(--brand)] text-xl font-extrabold text-[var(--primary-foreground)]">
+          f
+        </span>
+        <span className="text-[22px] font-extrabold tracking-tight text-[var(--ink)]">Fintra</span>
+      </Link>
 
-        <nav className="space-y-0.5">
-          {navItems.map((item) => {
-            const isActive =
-              pathname === item.href ||
-              (item.href !== "/" && pathname.startsWith(item.href));
+      <Link
+        href={PAY_HREF}
+        className="flex min-h-[52px] items-center justify-center rounded-2xl bg-[var(--brand)] text-base font-extrabold text-[var(--primary-foreground)] transition-colors hover:bg-[var(--brand-hover)]"
+      >
+        Pay someone
+      </Link>
 
-            return (
-              <Link
-                key={item.name}
-                href={item.href}
-                aria-current={isActive ? "page" : undefined}
-                className={cn(
-                  "relative flex items-center gap-3.5 px-8 py-3 text-sm transition-colors duration-150 ease-out",
-                  isActive
-                    ? "font-medium text-[var(--ink)]"
-                    : "text-[var(--ink-2)] hover:text-[var(--ink)]"
-                )}
-              >
-                {isActive && (
-                  <span aria-hidden className="absolute left-0 top-1/2 h-6 -translate-y-1/2 w-0.5 bg-[var(--brand)]" />
-                )}
-                <item.icon
-                  className={cn(
-                    "h-5 w-5 shrink-0",
-                    isActive ? "text-[var(--brand)]" : "text-[var(--ink-3)]"
-                  )}
-                />
+      <nav className="flex flex-col gap-1">
+        {items.map((item) => {
+          const active = isActive(pathname, item.href);
+          const badge = item.href === "/dashboard" && needsPurpose > 0 ? needsPurpose : 0;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={cn(
+                "flex min-h-[46px] items-center justify-between gap-2 rounded-[14px] px-3.5 text-sm font-bold transition-colors duration-150",
+                active ? "bg-[var(--brand-bg)] text-[var(--brand)]" : "text-[var(--ink-2)] hover:bg-[var(--surface-2)] hover:text-[var(--ink)]"
+              )}
+            >
+              <span className="flex items-center gap-3">
+                <item.icon className="h-5 w-5 shrink-0" aria-hidden />
                 {item.name}
-              </Link>
-            );
-          })}
-        </nav>
-      </div>
+              </span>
+              {badge > 0 && (
+                <span
+                  className="rounded-[10px] bg-[var(--warn-bg)] px-2 py-0.5 text-xs font-extrabold text-[var(--warn-ink)]"
+                  aria-label={`${badge} need a purpose`}
+                >
+                  {badge}
+                </span>
+              )}
+            </Link>
+          );
+        })}
+      </nav>
 
-      {/* Bottom: user menu */}
-      <div className="px-6 pb-6">
+      {shared && (shared.fronted > 0 || shared.gotBack > 0) && (
+        <Link href="/shared" className="flex flex-col gap-2 rounded-2xl bg-[var(--app-bg)] p-3.5 text-sm">
+          <span className="text-[13px] text-[var(--ink-2)]">Shared this month</span>
+          <span className="flex justify-between">
+            <span>You fronted</span>
+            <span className="tnum font-extrabold">{inr(shared.fronted)}</span>
+          </span>
+          <span className="flex justify-between">
+            <span>Got back</span>
+            <span className="tnum font-extrabold text-[var(--pos)]">{inr(shared.gotBack)}</span>
+          </span>
+        </Link>
+      )}
+
+      {/* Bottom: account menu */}
+      <div className="mt-auto">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <button className="cursor-pointer flex w-full items-center gap-3 rounded-lg border-t border-[var(--hairline)] p-2 pt-4 text-left transition-colors duration-150 hover:bg-[var(--surface-2)]">
+            <button className="flex w-full items-center gap-3 rounded-xl border-t border-[var(--hairline)] p-2 pt-4 text-left transition-colors duration-150 hover:bg-[var(--surface-2)]">
               <Avatar className="h-9 w-9 shrink-0 rounded-full">
                 <AvatarImage src={avatarUrl} alt="" className="rounded-full" />
-                <AvatarFallback className="rounded-full bg-[var(--surface-2)] text-sm font-medium text-[var(--ink)]">
+                <AvatarFallback className="rounded-full bg-[var(--brand-bg)] text-sm font-bold text-[var(--brand)]">
                   {initials}
                 </AvatarFallback>
               </Avatar>
               <span className="flex min-w-0 flex-col">
-                <span className="truncate text-sm font-medium text-[var(--ink)]">
-                  {displayName}
-                </span>
+                <span className="truncate text-sm font-bold text-[var(--ink)]">{displayName}</span>
                 <span className="truncate text-xs text-[var(--ink-3)]">{email}</span>
               </span>
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-[240px]">
-            {/* Account management lives on the settings page — one home for it */}
             <DropdownMenuItem asChild className="cursor-pointer">
               <Link href="/settings">
                 <SettingsIcon className="mr-2 h-4 w-4" /> Settings
