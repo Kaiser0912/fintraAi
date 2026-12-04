@@ -7,7 +7,7 @@
 // store (one /api/dashboard request).
 
 import Link from "next/link"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import { IndianRupee, MessageCircle, PencilLine, Users } from "lucide-react"
 import { useAuth } from "@/components/auth/AuthProvider"
@@ -18,7 +18,40 @@ import { BudgetModal, type EditingBudget } from "@/components/dashboard/BudgetMo
 import { PendingPaymentsCard } from "@/components/dashboard/PendingPaymentsCard"
 import { useNeedsPurposeCount } from "@/components/sidebar/nav"
 import { Skeleton } from "@/components/ui/skeleton"
-import { LabelSheet } from "./LabelSheet"
+import { InlineLabelRow, LabelSheet, useInbox } from "./LabelSheet"
+
+/** Desktop Home inbox: payments made outside Fintra, labelled in place. */
+function DesktopInbox() {
+  const [isDesktop, setIsDesktop] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)")
+    const set = () => setIsDesktop(mq.matches)
+    set()
+    mq.addEventListener("change", set)
+    return () => mq.removeEventListener("change", set)
+  }, [])
+  const { items, cats, remove } = useInbox(isDesktop)
+  if (!isDesktop || items === null) return null
+  return (
+    <section className={`hidden flex-col gap-3 rounded-[20px] p-5 lg:flex ${items.length ? "bg-[var(--warn-bg)]" : "border border-[var(--hairline)] bg-[var(--surface)]"}`}>
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className={`text-base font-extrabold ${items.length ? "text-[var(--warn-ink)]" : "text-[var(--ink)]"}`}>
+          {items.length === 0 ? "Inbox" : items.length === 1 ? "1 payment needs a purpose" : `${items.length} payments need a purpose`}
+        </h2>
+        {items.length > 0 && <span className="text-[13px] text-[var(--warn-ink)] opacity-80">Type what it was for; Fintra guesses the category</span>}
+      </div>
+      {items.length === 0 ? (
+        <p className="text-sm text-[var(--ink-2)]">Every payment has a purpose. Nothing to sort out.</p>
+      ) : (
+        <div className="flex flex-col gap-3 rounded-2xl bg-[var(--surface)] p-4">
+          {items.map((t) => (
+            <InlineLabelRow key={t.id} tx={t} categories={t.type === "income" ? cats.income : cats.expense} onDone={() => remove(t.id)} />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
 
 const inr = (n: number) => `₹${Math.round(Math.abs(n)).toLocaleString("en-IN")}`
 
@@ -160,9 +193,12 @@ export function HomeScreen() {
         ))}
       </div>
 
-      {/* Things that need you */}
+      {/* Desktop (FIN-37): the inbox, labelled inline */}
+      <DesktopInbox />
+
+      {/* Phone: things that need you → Label sheet */}
       {needsPurpose > 0 && (
-        <section className="flex flex-col gap-2 rounded-[20px] bg-[var(--warn-bg)] p-4">
+        <section className="flex flex-col gap-2 rounded-[20px] bg-[var(--warn-bg)] p-4 lg:hidden">
           <h2 className="text-base font-extrabold text-[var(--warn-ink)]">
             {needsPurpose === 1 ? "1 thing needs you" : `${needsPurpose} things need you`}
           </h2>
