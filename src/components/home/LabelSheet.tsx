@@ -15,6 +15,8 @@ export interface InboxTx {
   type: "income" | "expense" | "transfer"
   amount: number
   description: string | null
+  /** Who was paid, from the bank SMS (FIN-22). */
+  counterparty: string | null
   category: { id: string; name: string; icon: string } | null
 }
 export interface InboxCategory {
@@ -73,13 +75,24 @@ export function LabelSheet({ onClose }: { onClose: () => void }) {
 function useLabel(tx: InboxTx, categories: InboxCategory[], onDone: () => void) {
   const [purpose, setPurpose] = useState(tx.description ?? "")
   const [categoryId, setCategoryId] = useState<string | null>(tx.category?.id ?? null)
-  const [picked, setPicked] = useState(Boolean(tx.category))
+  // "Others" is only a placeholder for SMS entries: still guess a better one.
+  const [picked, setPicked] = useState(Boolean(tx.category) && tx.category?.name.toLowerCase() !== "others")
+
+  // Guess from who was paid ("Swiggy" → Food) until the user types or picks.
+  useEffect(() => {
+    if (picked || !tx.counterparty || !categories.length) return
+    const g = guessCategory(tx.counterparty, categories)
+    if (g) setCategoryId(g)
+  }, [picked, tx.counterparty, categories])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const onPurpose = (v: string) => {
     setPurpose(v)
-    if (!picked) setCategoryId(guessCategory(v, categories))
+    if (!picked) {
+      const g = guessCategory(v, categories) ?? (tx.counterparty ? guessCategory(tx.counterparty, categories) : null)
+      if (g) setCategoryId(g)
+    }
   }
   const pick = (id: string | null) => {
     setCategoryId(id)
@@ -110,7 +123,8 @@ function useLabel(tx: InboxTx, categories: InboxCategory[], onDone: () => void) 
   }
 
   const day = new Date(tx.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })
-  return { purpose, onPurpose, categoryId, pick, busy, error, save, day, ok: Boolean(purpose.trim() && categoryId) }
+  const who = tx.counterparty ? `to ${tx.counterparty}` : null
+  return { purpose, onPurpose, categoryId, pick, busy, error, save, day, who, ok: Boolean(purpose.trim() && categoryId) }
 }
 
 function LabelRow({ tx, categories, onDone }: { tx: InboxTx; categories: InboxCategory[]; onDone: () => void }) {
@@ -119,7 +133,7 @@ function LabelRow({ tx, categories, onDone }: { tx: InboxTx; categories: InboxCa
     <div className="flex flex-col gap-2.5 rounded-2xl bg-[var(--surface)] p-4">
       <div className="flex items-baseline justify-between">
         <span className="tnum text-lg font-extrabold text-[var(--ink)]">{inr(tx.amount)}</span>
-        <span className="text-xs text-[var(--ink-3)]">{l.day}</span>
+        <span className="text-xs text-[var(--ink-3)]">{[l.who, l.day].filter(Boolean).join(" · ")}</span>
       </div>
       <input
         value={l.purpose}
@@ -167,7 +181,7 @@ export function InlineLabelRow({ tx, categories, onDone }: { tx: InboxTx; catego
       <div className="grid grid-cols-[minmax(110px,auto)_1fr_auto_auto] items-center gap-3">
         <span className="flex flex-col">
           <span className="tnum text-sm font-extrabold text-[var(--ink)]">{inr(tx.amount)}</span>
-          <span className="text-xs text-[var(--ink-3)]">{l.day}</span>
+          <span className="max-w-[160px] truncate text-xs text-[var(--ink-3)]">{[l.who, l.day].filter(Boolean).join(" · ")}</span>
         </span>
         <input
           value={l.purpose}

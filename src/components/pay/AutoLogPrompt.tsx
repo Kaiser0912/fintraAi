@@ -1,39 +1,40 @@
 "use client"
 
-// Auto-log from bank SMS (optional): "Log ₹150 to Riya?" for bank debit SMS
-// the Android app kept. One tap logs it with the saved payee's usual category;
-// Skip drops it. If the same amount is already in Fintra (added by hand, in
-// chat, or confirmed with "Yes, it's paid"), it asks "Already logged?" first.
+// Auto-log from bank SMS (optional, FIN-22). Bank debit SMS for payments made
+// outside Fintra are added automatically as needs-purpose entries (paid,
+// source "sms", payee in `counterparty`) and labelled from the Home inbox.
+//  - A payment started in Fintra is confirmed by PendingPaymentPrompt instead.
+//  - One just confirmed in Fintra (last 30 min) is dropped quietly.
+//  - If the same amount is already logged that day or the day before, it asks
+//    "Already logged?" rather than adding a possible duplicate.
 
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Minus, Plus } from "lucide-react"
+import Link from "next/link"
 import {
   autoLogSupport,
   capturedPayments,
+  findAlreadyLogged,
   forgetCaptured,
   matchesPending,
-  findAlreadyLogged,
   onCaptured,
   scanBankSms,
+  type CapturedPayment,
   type LoggedMatch,
 } from "@/lib/autoLog"
 import { addRecentLogged, loadPending, wasJustLogged } from "@/lib/payFlow"
-import type { CapturedPayment } from "@/lib/autoLog"
+import { BigButton } from "@/components/pay/ui"
 
 interface Category {
   id: string
   name: string
-  icon: string
 }
 interface Payee {
   name: string
   upiId: string
   defaultCategoryId: string | null
-  recentPurposes: string[]
 }
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
-const round2 = (n: number) => Math.round(n * 100) / 100
 
 function dateOf(ms: number) {
   const d = new Date(ms || Date.now())
@@ -41,39 +42,102 @@ function dateOf(ms: number) {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
 }
 
-function timeLabel(ms: number) {
-  const d = new Date(ms)
-  const sameDay = new Date().toDateString() === d.toDateString()
-  return sameDay
-    ? d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
-    : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
-}
+// One run at a time across the app (visibility, SMS events and mounts can overlap).
+let running: Promise<void> | null = null
 
 export function AutoLogPrompt() {
-  const [queue, setQueue] = useState<CapturedPayment[]>([])
-  const [categories, setCategories] = useState<Category[]>([])
-  const [payees, setPayees] = useState<Payee[]>([])
-  const [categoryId, setCategoryId] = useState<string | null>(null)
-  const [purpose, setPurpose] = useState("")
-  const [people, setPeople] = useState(1)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [logged, setLogged] = useState<string | null>(null)
-  const loadedRefs = useRef(false)
-  // undefined = still checking; null = nothing similar logged
-  const [dupe, setDupe] = useState<LoggedMatch | null | undefined>(undefined)
+  const [asks, setAsks] = useState<{ notice: CapturedPayment; match: LoggedMatch }[]>([])
+  const [toast, setToast] = useState<string | null>(null)
+  const lookups = useRef<{ others: string | null; payees: Payee[] } | null>(null)
+
+  /** "Others" category and saved payees (for the payee's usual category). */
+  const getLookups = useCallback(async () => {
+    if (lookups.current) return lookups.current
+    const [cats, payees] = await Promise.all([
+      fetch("/api/categories?type=expense").then((r) => (r.ok ? (r.json() as Promise<Category[]>) : [])),
+      fetch("/api/payees?limit=100").then((r) => (r.ok ? r.json() : null)),
+    ])
+    lookups.current = {
+      others: cats.find((c) => c.name.toLowerCase() === "others")?.id ?? cats[0]?.id ?? null,
+      payees: payees?.data ?? [],
+    }
+    return lookups.current
+  }, [])
+
+  /** Adds one outside payment to the inbox. Returns true when saved. */
+  const addToInbox = useCallback(
+    async (n: CapturedPayment) => {
+      const { others, payees } = await getLookups()
+      const payee =
+        payees.find((p) => n.upiId && p.upiId === n.upiId) ??
+        payees.find((p) => n.payee && p.name.toLowerCase() === n.payee.toLowerCase())
+      const categoryId = payee?.defaultCategoryId ?? others
+      if (!categoryId) return false
+      const res = await fetch("/api/transactions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          type: "expense",
+          amount: n.amount,
+          categoryId,
+          date: dateOf(n.postedAt),
+          description: null,
+          counterparty: (payee?.name ?? n.payee ?? n.upiId ?? "").slice(0, 80) || null,
+          needsPurpose: true,
+          status: "paid",
+          source: "sms",
+        }),
+      })
+      if (!res.ok) return false
+      await forgetCaptured(n.ids)
+      addRecentLogged(n.amount)
+      return true
+    },
+    [getLookups]
+  )
 
   const refresh = useCallback(async () => {
-    const pending = loadPending()
-    await scanBankSms()
-    const all = await capturedPayments()
-    // Already logged in Fintra a moment ago (e.g. confirmed with "Yes, it's paid"): drop quietly.
-    const done = all.filter((n) => wasJustLogged(n.amount, n.postedAt))
-    if (done.length) await forgetCaptured(done.flatMap((n) => n.ids))
-    const list = all.filter((n) => !done.includes(n))
-    // The payment Fintra handed off is confirmed by PendingPaymentPrompt.
-    setQueue(pending ? list.filter((n) => !matchesPending(n, pending)) : list)
-  }, [])
+    if (running) return running
+    running = (async () => {
+      try {
+        await scanBankSms()
+        const pending = loadPending()
+        const all = await capturedPayments()
+        // Confirmed in Fintra a moment ago: drop quietly.
+        const done = all.filter((n) => wasJustLogged(n.amount, n.postedAt))
+        if (done.length) await forgetCaptured(done.flatMap((n) => n.ids))
+        // The payment Fintra handed off is confirmed by PendingPaymentPrompt.
+        const rest = all.filter((n) => !done.includes(n) && !(pending && matchesPending(n, pending)))
+
+        const added: CapturedPayment[] = []
+        const toAsk: { notice: CapturedPayment; match: LoggedMatch }[] = []
+        for (const n of rest) {
+          const match = await findAlreadyLogged(n)
+          if (match) toAsk.push({ notice: n, match })
+          else if (await addToInbox(n)) added.push(n)
+        }
+        if (added.length) {
+          window.dispatchEvent(new Event("transaction-added"))
+          const first = added[0]
+          const who = first.payee ?? first.upiId
+          setToast(
+            added.length === 1
+              ? `Added ${inr(first.amount)}${who ? ` to ${who}` : ""} to your inbox`
+              : `Added ${added.length} payments to your inbox`
+          )
+        }
+        setAsks((prev) => {
+          const seen = new Set(prev.map((a) => a.notice.id))
+          return [...prev, ...toAsk.filter((a) => !seen.has(a.notice.id))]
+        })
+      } catch {
+        // Try again on the next refresh.
+      } finally {
+        running = null
+      }
+    })()
+    return running
+  }, [addToInbox])
 
   useEffect(() => {
     if (autoLogSupport() !== "ready") return
@@ -88,248 +152,64 @@ export function AutoLogPrompt() {
     }
   }, [refresh])
 
-  const current = queue[0] ?? null
-
-  // Categories and saved payees, loaded the first time something needs logging.
   useEffect(() => {
-    if (!current || loadedRefs.current) return
-    loadedRefs.current = true
-    fetch("/api/categories?type=expense")
-      .then((r) => (r.ok ? r.json() : []))
-      .then(setCategories)
-      .catch(() => {})
-    fetch("/api/payees?limit=100")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((d) => setPayees(Array.isArray(d) ? d : (d?.data ?? [])))
-      .catch(() => {})
-  }, [current])
+    if (!toast) return
+    const id = setTimeout(() => setToast(null), 4000)
+    return () => clearTimeout(id)
+  }, [toast])
 
-  const payee = current
-    ? (payees.find((p) => current.upiId && p.upiId === current.upiId) ??
-      payees.find((p) => current.payee && p.name.toLowerCase() === current.payee.toLowerCase()) ??
-      null)
-    : null
-
-  // New SMS: is the same amount already logged?
-  useEffect(() => {
-    if (!current) return
-    let cancelled = false
-    setDupe(undefined)
-    findAlreadyLogged(current).then((m) => !cancelled && setDupe(m))
-    return () => {
-      cancelled = true
-    }
-  }, [current])
-
-  // New notice: reset the form, pre-pick the payee's usual category.
-  useEffect(() => {
-    setPurpose("")
-    setPeople(1)
-    setError(null)
-    setCategoryId(payee?.defaultCategoryId ?? null)
-  }, [current?.id, payee?.defaultCategoryId])
-
-  if (!current) {
-    return logged ? (
-      <div role="status" className="fixed inset-x-0 bottom-24 z-50 mx-auto w-fit rounded-full bg-[var(--ink)] px-4 py-2 text-sm text-[var(--app-bg)] shadow-lg lg:bottom-6">
-        {logged}
-      </div>
-    ) : null
-  }
-
+  const current = asks[0] ?? null
   // A payment just handed off from Fintra gets its own question first.
   const pending = loadPending()
-  if (pending && Date.now() - pending.handedOffAt < 10 * 60_000) return null
+  const waitForPending = pending && Date.now() - pending.handedOffAt < 10 * 60_000
 
-  const name = payee?.name ?? current.payee ?? current.upiId ?? "someone"
-  if (dupe === undefined) return null
-
-  if (dupe) {
-    const when = new Date(dupe.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })
-    return (
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="autolog-dupe">
-        <div className="w-full max-w-md rounded-t-3xl bg-[var(--app-bg)] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl">
-          <p className="text-xs text-[var(--ink-3)]">
-            {current.app} · {timeLabel(current.postedAt)}
-          </p>
-          <h2 id="autolog-dupe" className="mt-1 text-lg font-semibold text-[var(--ink)]">
-            Already logged?
-          </h2>
-          <p className="mt-2 text-sm text-[var(--ink-2)]">
-            Your bank says <span className="tnum font-medium">{inr(current.amount)}</span> went to {name}. You already have{" "}
-            <span className="tnum font-medium">{inr(dupe.amount)}</span>
-            {dupe.description ? ` · ${dupe.description}` : ""}
-            {dupe.category ? ` · ${dupe.category}` : ""} on {when}.
-          </p>
-          <div className="mt-5 flex flex-col gap-2">
-            <button
-              onClick={skip}
-              className="min-h-12 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-[var(--primary-foreground)]"
-            >
-              Same payment, don&apos;t log again
-            </button>
-            <button
-              onClick={() => setDupe(null)}
-              className="min-h-12 rounded-xl border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)]"
-            >
-              Different payment, log it
-            </button>
-          </div>
-        </div>
-      </div>
-    )
-  }
-  const share = round2(current.amount / people)
-  const ordered = [...categories].sort((a, b) =>
-    a.id === payee?.defaultCategoryId ? -1 : b.id === payee?.defaultCategoryId ? 1 : 0
-  )
-
-  async function skip() {
+  async function same() {
     if (!current) return
-    await forgetCaptured(current.ids)
-    setQueue((q) => q.slice(1))
+    await forgetCaptured(current.notice.ids)
+    setAsks((q) => q.slice(1))
   }
 
-  async function log() {
-    if (!current || !categoryId) return
-    setBusy(true)
-    setError(null)
-    try {
-      const body: Record<string, unknown> = {
-        type: "expense",
-        amount: people > 1 ? share : current.amount,
-        categoryId,
-        date: dateOf(current.postedAt),
-        description: purpose.trim() || name,
-        status: "paid",
-        source: "upi",
-      }
-      const upiId = payee?.upiId ?? current.upiId
-      if (upiId) body.payee = { upiId, name }
-      if (people > 1) {
-        body.paidAmount = current.amount
-        body.splitTotal = current.amount
-        body.splitPeople = people
-      }
-      const res = await fetch("/api/transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      })
-      if (!res.ok) throw new Error((await res.json().catch(() => null))?.message ?? `Error ${res.status}`)
-      await forgetCaptured(current.ids)
-      addRecentLogged(current.amount)
-      setQueue((q) => q.slice(1))
-      setLogged(`Logged ${inr(current.amount)} to ${name}`)
-      setTimeout(() => setLogged(null), 2500)
+  async function different() {
+    if (!current) return
+    if (await addToInbox(current.notice)) {
       window.dispatchEvent(new Event("transaction-added"))
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't log it. Try again.")
-    } finally {
-      setBusy(false)
+      setToast(`Added ${inr(current.notice.amount)} to your inbox`)
     }
+    setAsks((q) => q.slice(1))
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="autolog-q">
-      <div className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-[var(--app-bg)] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl">
-        <p className="text-xs text-[var(--ink-3)]">
-          {current.app} · {timeLabel(current.postedAt)}
-          {queue.length > 1 && ` · 1 of ${queue.length}`}
-        </p>
-        <h2 id="autolog-q" className="mt-1 text-lg font-semibold text-[var(--ink)]">
-          Log <span className="tnum">{inr(current.amount)}</span> to {name}?
-        </h2>
-
-        <div className="mt-4 space-y-2">
-          <span className="text-sm font-medium text-[var(--ink)]">Category</span>
-          <div className="-mx-6 flex gap-2 overflow-x-auto px-6 pb-1 [scrollbar-width:none]">
-            {ordered.map((c) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setCategoryId(c.id)}
-                aria-pressed={c.id === categoryId}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-sm ${
-                  c.id === categoryId
-                    ? "border-[var(--brand)] bg-[var(--brand)] text-[var(--primary-foreground)]"
-                    : "border-[var(--hairline-strong)] text-[var(--ink-2)]"
-                }`}
-              >
-                <span aria-hidden>{c.icon}</span> {c.name}
-              </button>
-            ))}
-            {ordered.length === 0 && <span className="text-sm text-[var(--ink-3)]">Loading…</span>}
+    <>
+      {current && !waitForPending && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="autolog-dupe">
+          <div className="flex w-full max-w-md flex-col gap-3 rounded-t-[26px] bg-[var(--app-bg)] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-[26px]">
+            <p className="text-xs text-[var(--ink-3)]">From your bank SMS</p>
+            <h2 id="autolog-dupe" className="text-[22px] font-extrabold text-[var(--ink)]">
+              Already logged?
+            </h2>
+            <p className="text-sm text-[var(--ink-2)]">
+              Your bank says <span className="tnum font-bold">{inr(current.notice.amount)}</span> went to{" "}
+              {current.notice.payee ?? current.notice.upiId ?? "someone"}. You already have{" "}
+              <span className="tnum font-bold">{inr(current.match.amount)}</span>
+              {current.match.description ? ` · ${current.match.description}` : ""}
+              {current.match.category ? ` · ${current.match.category}` : ""} on{" "}
+              {new Date(current.match.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })}.
+            </p>
+            <BigButton onClick={same}>Same payment, don&apos;t add it</BigButton>
+            <BigButton variant="secondary" onClick={different}>
+              Different payment, add to inbox
+            </BigButton>
           </div>
         </div>
-
-        <input
-          value={purpose}
-          onChange={(e) => setPurpose(e.target.value)}
-          placeholder="What for (optional)"
-          maxLength={80}
-          className="mt-4 w-full rounded-xl border border-[var(--hairline)] bg-transparent px-4 py-3 text-sm"
-        />
-        {payee && payee.recentPurposes.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {payee.recentPurposes.slice(0, 3).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => setPurpose(p)}
-                className="rounded-full border border-[var(--hairline-strong)] px-3 py-1.5 text-xs text-[var(--ink-2)]"
-              >
-                {p}
-              </button>
-            ))}
-          </div>
-        )}
-
-        <div className="mt-4 flex items-center justify-between">
-          <span className="text-sm text-[var(--ink-2)]">
-            {people > 1 ? `Split ${people} ways · your share ${inr(share)}` : "Split with friends"}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-label="Fewer people"
-              disabled={people <= 1}
-              onClick={() => setPeople((p) => Math.max(1, p - 1))}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--hairline-strong)] disabled:opacity-40"
-            >
-              <Minus className="h-4 w-4" />
-            </button>
-            <span className="tnum w-5 text-center text-sm font-semibold">{people}</span>
-            <button
-              type="button"
-              aria-label="More people"
-              disabled={people >= 20}
-              onClick={() => setPeople((p) => Math.min(20, p + 1))}
-              className="flex h-9 w-9 items-center justify-center rounded-full border border-[var(--hairline-strong)] disabled:opacity-40"
-            >
-              <Plus className="h-4 w-4" />
-            </button>
-          </div>
+      )}
+      {toast && (
+        <div role="status" className="fixed inset-x-0 bottom-28 z-50 mx-auto flex w-fit max-w-[92vw] items-center gap-3 rounded-full bg-[var(--ink)] py-2 pl-4 pr-2 text-sm text-[var(--app-bg)] shadow-lg lg:bottom-8">
+          <span className="truncate">{toast}</span>
+          <Link href="/dashboard" onClick={() => setToast(null)} className="shrink-0 rounded-full bg-[var(--app-bg)] px-3 py-1 text-xs font-extrabold text-[var(--ink)]">
+            Label
+          </Link>
         </div>
-
-        {error && <p className="mt-3 text-sm text-[var(--neg)]">{error}</p>}
-        <div className="mt-5 grid grid-cols-[1fr_auto] gap-2">
-          <button
-            onClick={log}
-            disabled={busy || !categoryId}
-            className="min-h-12 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-[var(--primary-foreground)] disabled:opacity-50"
-          >
-            {categoryId ? "Log it" : "Pick a category"}
-          </button>
-          <button
-            onClick={skip}
-            disabled={busy}
-            className="min-h-12 rounded-xl border border-[var(--hairline-strong)] px-5 text-sm font-medium text-[var(--ink)] disabled:opacity-50"
-          >
-            Skip
-          </button>
-        </div>
-      </div>
-    </div>
+      )}
+    </>
   )
 }
