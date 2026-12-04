@@ -11,6 +11,28 @@ import { dbErrorResponse } from "@/lib/dbErrors";
 import { payeeInputSchema, rememberPayee } from "@/lib/payeeApi";
 export const dynamic = "force-dynamic";
 
+/** Activity "Type" filter options as PostgREST conditions (any of them matches). */
+const KIND_FILTERS: Record<string, string[]> = {
+  spent: ["type.eq.expense"],
+  income: ["type.eq.income"],
+  transfer: ["type.eq.transfer"],
+  split: ["and(type.neq.transfer,split_total.not.is.null)", "and(type.neq.transfer,split_payer.not.is.null)"],
+  needs: ["needs_purpose.eq.true"],
+};
+
+/**
+ * Search text matched literally in the purpose, the friend in a transfer, or
+ * who paid a shared bill. LIKE wildcards are escaped and the value is quoted,
+ * so commas, brackets and quotes in the text can't change the filter.
+ */
+function searchConditions(search: string): string {
+  // 1) LIKE: escape %, _ and \ so they match literally.
+  const like = `%${search.replace(/[%_\\]/g, (m) => `\\${m}`)}%`;
+  // 2) PostgREST quoted value: escape \ and " inside the double quotes.
+  const quoted = like.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+  return ["description", "counterparty", "split_payer"].map((col) => `${col}.ilike."${quoted}"`).join(",");
+}
+
 function unauthorized() {
   return new Response("Unauthorized", { status: 401 });
 }
@@ -79,6 +101,9 @@ export async function GET(req: Request) {
   const needsPurpose = searchParams.get("needsPurpose");
   // Shared tab: bills split with friends and settle-up transfers.
   const shared = searchParams.get("shared");
+  // Activity filters (FIN-29): any of these kinds (comma list) and any of these categories.
+  const kinds = (searchParams.get("kinds") ?? "").split(",").filter(Boolean);
+  const categoryIds = (searchParams.get("categoryIds") ?? "").split(",").filter((c) => /^[0-9a-f-]{36}$/i.test(c));
   const offset = (page - 1) * limit;
 
   const db = await getRequestDb();
@@ -96,11 +121,16 @@ export async function GET(req: Request) {
   if (status) query = query.eq("status", status);
   if (needsPurpose === "true") query = query.eq("needs_purpose", true);
   if (shared === "true") query = query.or("type.eq.transfer,split_total.not.is.null,split_payer.not.is.null");
-  if (search) {
-    // Escape LIKE wildcards so user input is matched literally
-    const escaped = search.replace(/[%_]/g, (m) => `\\${m}`);
-    query = query.ilike("description", `%${escaped}%`);
-  }
+  if (categoryIds.length) query = query.in("category_id", categoryIds);
+
+  // OR groups: the chosen kinds, and search across purpose / payee / friend.
+  // PostgREST takes one "or" per query, so both go inside a single and(...).
+  const groups: string[] = [];
+  const kindConds = kinds.flatMap((k) => KIND_FILTERS[k] ?? []);
+  if (kindConds.length) groups.push(`or(${kindConds.join(",")})`);
+  if (search) groups.push(`or(${searchConditions(search)})`);
+  if (groups.length === 1) query = query.or(groups[0].slice(3, -1));
+  else if (groups.length > 1) query = query.or(`and(${groups.join(",")})`);
 
   const { data, count, error } = await query;
   if (error) {
