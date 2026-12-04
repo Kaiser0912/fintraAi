@@ -11,7 +11,9 @@ import { NO_TARGET, savePayDraft } from "@/lib/upiQr"
 export default function PayStartPage() {
   const router = useRouter()
   useEffect(() => {
-    savePayDraft(NO_TARGET, { appFirst: true })
+    // Home "Split bill": start with splitting on (3 people, even shares).
+    const split = new URLSearchParams(window.location.search).get("split") === "1"
+    savePayDraft(NO_TARGET, { appFirst: true, split: split ? { people: 3, share: 0 } : null })
     router.replace("/pay/payee")
   }, [router])
   return <div className="mx-auto max-w-md px-5 pt-6" />

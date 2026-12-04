@@ -6,7 +6,9 @@ import type {
   BudgetsData,
   RecentTransaction,
   CategoryBreakdown,
+  PaceData,
 } from "@/lib/server/dashboardData";
+import type { SharedSummary } from "@/lib/server/sharedSummary";
 
 // ─── Dashboard store — stale-while-revalidate ───────────────────────────────────
 //
@@ -21,6 +23,8 @@ interface DashboardResponse {
   trends: { months: number; points: TrendPoint[] };
   budgets: BudgetsData;
   recent: RecentTransaction[];
+  shared?: SharedSummary;
+  pace?: PaceData;
 }
 
 interface DashboardStoreState {
@@ -39,6 +43,10 @@ interface DashboardStoreState {
   trendPoints: TrendPoint[];
   budgets: BudgetsData | null;
   recentTransactions: RecentTransaction[];
+  /** This month's money shared with friends (Home shared card). */
+  shared: SharedSummary | null;
+  /** Day-to-day spending per date, rent excluded (Home "On pace?"). */
+  pace: PaceData | null;
 
   fetchDashboard: () => Promise<void>;
 }
@@ -59,6 +67,8 @@ export const useDashboardStore = create<DashboardStoreState>((set, get) => ({
   trendPoints: [],
   budgets: null,
   recentTransactions: [],
+  shared: null,
+  pace: null,
 
   fetchDashboard: async () => {
     if (inflight) return inflight;
@@ -80,6 +90,8 @@ export const useDashboardStore = create<DashboardStoreState>((set, get) => ({
           trendPoints: data.trends.points,
           budgets: data.budgets,
           recentTransactions: data.recent,
+          shared: data.shared ?? null,
+          pace: data.pace ?? null,
         });
       } catch (error) {
         // Keep whatever stale data is on screen; a failed refresh must not

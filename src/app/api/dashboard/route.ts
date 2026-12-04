@@ -6,6 +6,7 @@ import {
   getTrendsData,
   getBudgetsData,
   getRecentTransactionsData,
+  getPaceData,
 } from "@/lib/server/dashboardData";
 import { getSharedSummary } from "@/lib/server/sharedSummary";
 export const dynamic = "force-dynamic";
@@ -26,16 +27,17 @@ export async function GET() {
   const db = await getRequestDb();
 
   try {
-    const [summary, insights, trends, budgets, recent, shared] = await Promise.all([
+    const [summary, insights, trends, budgets, recent, shared, pace] = await Promise.all([
       getSummaryData(db, userId, start.toISOString(), end.toISOString()),
       getInsightsData(db, userId),
       getTrendsData(db, userId, 12),
       getBudgetsData(db, userId),
       getRecentTransactionsData(db, userId, 7),
       getSharedSummary(db, userId, now.getFullYear(), now.getMonth() + 1),
+      getPaceData(db, userId),
     ]);
 
-    return Response.json({ summary, insights, trends, budgets, recent, shared });
+    return Response.json({ summary, insights, trends, budgets, recent, shared, pace });
   } catch (error) {
     console.error("[GET /api/dashboard]", error);
     return new Response("Internal Server Error", { status: 500 });
