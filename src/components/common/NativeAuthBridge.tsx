@@ -41,7 +41,7 @@ function showCover(text: string) {
   el.setAttribute("role", "status")
   el.style.cssText =
     "position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;" +
-    "background:var(--paper,#f7f4ec);color:var(--ink,#1f2a24);font:500 15px system-ui,-apple-system,sans-serif"
+    "background:var(--app-bg,#f5f6fb);color:var(--ink,#171a2c);font:500 15px system-ui,-apple-system,sans-serif"
   el.innerHTML =
     '<div style="width:28px;height:28px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;opacity:.6;animation:fintra-spin .8s linear infinite"></div>' +
     `<div>${text}</div><style>@keyframes fintra-spin{to{transform:rotate(360deg)}}</style>`

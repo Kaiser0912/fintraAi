@@ -61,8 +61,8 @@ function handOffToApp(params: URLSearchParams, origin: string) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Opening Fintra…</title>
 <style>
-  body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#f7f4ec;color:#1f2a24;text-align:center;padding:24px}
-  a{display:inline-block;margin-top:16px;padding:12px 20px;border-radius:10px;background:#2e5f4c;color:#fff;text-decoration:none}
+  body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:#f5f6fb;color:#171a2c;text-align:center;padding:24px}
+  a{display:inline-block;margin-top:16px;padding:12px 20px;border-radius:10px;background:#3355e0;color:#fff;text-decoration:none}
 </style>
 </head><body><main>
   <h1 style="font-size:20px;margin:0 0 6px">Signed in with Google</h1>

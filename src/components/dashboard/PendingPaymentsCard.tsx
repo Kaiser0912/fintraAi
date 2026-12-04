@@ -64,12 +64,12 @@ export function PendingPaymentsCard() {
   }
 
   return (
-    <section className="mt-8 rounded-2xl border border-[var(--hairline)] p-4 sm:p-5">
-      <h2 className="text-sm font-semibold text-[var(--ink)]">Waiting to confirm ({items.length})</h2>
-      <p className="mt-0.5 text-xs text-[var(--ink-3)]">
+    <section className="mt-8 rounded-2xl bg-[var(--warn-bg)] p-4 sm:p-5">
+      <h2 className="text-sm font-bold text-[var(--warn-ink)]">Waiting to confirm ({items.length})</h2>
+      <p className="mt-0.5 text-xs text-[var(--warn-ink)] opacity-80">
         Payments started in Fintra that weren&apos;t confirmed. They don&apos;t count until you mark them paid.
       </p>
-      <ul className="mt-3 divide-y divide-[var(--hairline)]">
+      <ul className="mt-3 divide-y divide-[var(--hairline)] rounded-xl bg-[var(--surface)] px-3">
         {items.map((t) => (
           <li key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="min-w-0">
