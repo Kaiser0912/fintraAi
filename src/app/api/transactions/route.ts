@@ -77,6 +77,8 @@ export async function GET(req: Request) {
   const search = searchParams.get("search");
   const status = searchParams.get("status");
   const needsPurpose = searchParams.get("needsPurpose");
+  // Shared tab: bills split with friends and settle-up transfers.
+  const shared = searchParams.get("shared");
   const offset = (page - 1) * limit;
 
   const db = await getRequestDb();
@@ -93,6 +95,7 @@ export async function GET(req: Request) {
   if (categoryId) query = query.eq("category_id", categoryId);
   if (status) query = query.eq("status", status);
   if (needsPurpose === "true") query = query.eq("needs_purpose", true);
+  if (shared === "true") query = query.or("type.eq.transfer,split_total.not.is.null,split_payer.not.is.null");
   if (search) {
     // Escape LIKE wildcards so user input is matched literally
     const escaped = search.replace(/[%_]/g, (m) => `\\${m}`);
