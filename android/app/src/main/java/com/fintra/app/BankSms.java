@@ -16,8 +16,9 @@ import java.util.regex.Pattern;
  *    personal 10-digit number,
  *  - mention a rupee amount and a debit word (debited, sent, spent, paid…),
  *  - contain no OTP / verification code.
- * They go into the same on-device queue as notifications; the web app parses
- * them and asks before logging. Nothing leaves the phone unless the user taps Log.
+ * They go into the on-device queue (AutoLogQueue); the web app parses them and
+ * asks before logging. Only while the user has switched SMS reading on.
+ * Nothing leaves the phone unless the user taps Log.
  */
 final class BankSms {
 
@@ -53,8 +54,9 @@ final class BankSms {
 
     /** Queues a bank debit SMS. Returns the check result. */
     static String offer(Context ctx, String address, String body, long date) {
+        if (!AutoLogQueue.isOn(ctx)) return "off";
         String result = check(address, body);
-        PaymentNotificationListener.logSeen(ctx, "sms:" + (address == null ? "" : address.trim()), date, result);
+        AutoLogQueue.logSeen(ctx, "sms:" + (address == null ? "" : address.trim()), date, result);
         if (!"kept".equals(result)) return result;
         try {
             JSONObject item = new JSONObject();
@@ -64,10 +66,7 @@ final class BankSms {
             item.put("title", address.trim());
             item.put("text", body.trim());
             item.put("postedAt", date);
-            if (PaymentNotificationListener.enqueue(ctx, item)) {
-                PaymentNotificationsPlugin plugin = PaymentNotificationListener.activePlugin;
-                if (plugin != null) plugin.onCaptured(item);
-            }
+            AutoLogQueue.enqueue(ctx, item);
         } catch (JSONException ignored) {
         }
         return result;
@@ -75,7 +74,8 @@ final class BankSms {
 
     /** Reads bank SMS that arrived since the last scan (first time: the last 3 days). Returns how many were kept. */
     static int scanInbox(Context ctx) {
-        SharedPreferences p = ctx.getSharedPreferences(PaymentNotificationListener.PREFS, Context.MODE_PRIVATE);
+        if (!AutoLogQueue.isOn(ctx)) return 0;
+        SharedPreferences p = AutoLogQueue.prefs(ctx);
         long since = p.getLong(KEY_LAST_SCAN, System.currentTimeMillis() - FIRST_SCAN_WINDOW_MS);
         long newest = since;
         int kept = 0;
@@ -100,6 +100,6 @@ final class BankSms {
     }
 
     static long lastScan(Context ctx) {
-        return ctx.getSharedPreferences(PaymentNotificationListener.PREFS, Context.MODE_PRIVATE).getLong(KEY_LAST_SCAN, 0);
+        return AutoLogQueue.prefs(ctx).getLong(KEY_LAST_SCAN, 0);
     }
 }

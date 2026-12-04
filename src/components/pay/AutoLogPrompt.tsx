@@ -1,8 +1,9 @@
 "use client"
 
-// Auto-log UPI payments: "Log ₹150 to Riya?" for payments the Android app saw
-// in Google Pay / PhonePe / Paytm / BHIM notifications. One tap logs it with
-// the saved payee's usual category; Skip drops it.
+// Auto-log from bank SMS (optional): "Log ₹150 to Riya?" for bank debit SMS
+// the Android app kept. One tap logs it with the saved payee's usual category;
+// Skip drops it. If the same amount is already in Fintra (added by hand, in
+// chat, or confirmed with "Yes, it's paid"), it asks "Already logged?" first.
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Minus, Plus } from "lucide-react"
@@ -11,9 +12,10 @@ import {
   capturedPayments,
   forgetCaptured,
   matchesPending,
+  findAlreadyLogged,
   onCaptured,
-  rescanShade,
   scanBankSms,
+  type LoggedMatch,
 } from "@/lib/autoLog"
 import { addRecentLogged, loadPending, wasJustLogged } from "@/lib/payFlow"
 import type { CapturedPayment } from "@/lib/autoLog"
@@ -58,10 +60,11 @@ export function AutoLogPrompt() {
   const [error, setError] = useState<string | null>(null)
   const [logged, setLogged] = useState<string | null>(null)
   const loadedRefs = useRef(false)
+  // undefined = still checking; null = nothing similar logged
+  const [dupe, setDupe] = useState<LoggedMatch | null | undefined>(undefined)
 
   const refresh = useCallback(async () => {
     const pending = loadPending()
-    await rescanShade()
     await scanBankSms()
     const all = await capturedPayments()
     // Already logged in Fintra a moment ago (e.g. confirmed with "Yes, it's paid"): drop quietly.
@@ -107,6 +110,17 @@ export function AutoLogPrompt() {
       null)
     : null
 
+  // New SMS: is the same amount already logged?
+  useEffect(() => {
+    if (!current) return
+    let cancelled = false
+    setDupe(undefined)
+    findAlreadyLogged(current).then((m) => !cancelled && setDupe(m))
+    return () => {
+      cancelled = true
+    }
+  }, [current])
+
   // New notice: reset the form, pre-pick the payee's usual category.
   useEffect(() => {
     setPurpose("")
@@ -128,6 +142,43 @@ export function AutoLogPrompt() {
   if (pending && Date.now() - pending.handedOffAt < 10 * 60_000) return null
 
   const name = payee?.name ?? current.payee ?? current.upiId ?? "someone"
+  if (dupe === undefined) return null
+
+  if (dupe) {
+    const when = new Date(dupe.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+    return (
+      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="autolog-dupe">
+        <div className="w-full max-w-md rounded-t-3xl bg-[var(--app-bg)] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl sm:rounded-3xl">
+          <p className="text-xs text-[var(--ink-3)]">
+            {current.app} · {timeLabel(current.postedAt)}
+          </p>
+          <h2 id="autolog-dupe" className="mt-1 text-lg font-semibold text-[var(--ink)]">
+            Already logged?
+          </h2>
+          <p className="mt-2 text-sm text-[var(--ink-2)]">
+            Your bank says <span className="tnum font-medium">{inr(current.amount)}</span> went to {name}. You already have{" "}
+            <span className="tnum font-medium">{inr(dupe.amount)}</span>
+            {dupe.description ? ` · ${dupe.description}` : ""}
+            {dupe.category ? ` · ${dupe.category}` : ""} on {when}.
+          </p>
+          <div className="mt-5 flex flex-col gap-2">
+            <button
+              onClick={skip}
+              className="min-h-12 rounded-xl bg-[var(--brand)] px-4 text-sm font-semibold text-[var(--primary-foreground)]"
+            >
+              Same payment, don&apos;t log again
+            </button>
+            <button
+              onClick={() => setDupe(null)}
+              className="min-h-12 rounded-xl border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)]"
+            >
+              Different payment, log it
+            </button>
+          </div>
+        </div>
+      </div>
+    )
+  }
   const share = round2(current.amount / people)
   const ordered = [...categories].sort((a, b) =>
     a.id === payee?.defaultCategoryId ? -1 : b.id === payee?.defaultCategoryId ? 1 : 0

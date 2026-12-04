@@ -42,9 +42,8 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
-        <!-- Auto-log UPI payments: reads Google Pay / PhonePe / Paytm / BHIM
-             notifications once the user turns on Notification access. -->
-        <!-- Auto-log from bank SMS: new SMS as they arrive (only bank debit SMS are kept). -->
+        <!-- Auto-log from bank SMS (optional, off by default): new SMS as they
+             arrive; only bank debit SMS are kept, and only while switched on. -->
         <receiver
             android:name=".BankSmsReceiver"
             android:exported="true"
@@ -53,16 +52,6 @@
                 <action android:name="android.provider.Telephony.SMS_RECEIVED" />
             </intent-filter>
         </receiver>
-
-        <service
-            android:name=".PaymentNotificationListener"
-            android:label="@string/app_name"
-            android:exported="true"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter>
-                <action android:name="android.service.notification.NotificationListenerService" />
-            </intent-filter>
-        </service>
     </application>
 
     <!-- Permissions -->

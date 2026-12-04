@@ -1,38 +1,23 @@
 "use client"
 
-// Settings → Auto-log UPI payments. Two sources, both read on the phone and
-// asking before anything is logged:
-//  - Read bank SMS (SMS permission): the bank's debit SMS, from any UPI app or card
-//  - Payment notifications (Notification access): Google Pay / PhonePe / Paytm / BHIM
+// Settings → Auto-log from bank SMS. Optional and off by default: when on,
+// Fintra reads your bank's debit SMS on the phone to confirm payments started
+// in Fintra and to catch ones you forgot to log, asking before logging.
 
 import { useEffect, useState } from "react"
-import {
-  autoLogEnabled,
-  autoLogSupport,
-  openAutoLogSettings,
-  requestSmsReading,
-  smsReadingStatus,
-  type AutoLogSupport,
-} from "@/lib/autoLog"
-
-const BUTTON =
-  "inline-flex min-h-11 shrink-0 items-center rounded-lg border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)] hover:bg-[var(--surface-2)]"
+import { autoLogSupport, setSmsReading, smsStatus, type AutoLogSupport } from "@/lib/autoLog"
 
 export function AutoLogSection() {
   const [support, setSupport] = useState<AutoLogSupport | null>(null)
-  const [enabled, setEnabled] = useState(false)
-  // null = this app version can't read SMS yet
-  const [sms, setSms] = useState<boolean | null>(null)
-  const [smsAsked, setSmsAsked] = useState(false)
+  const [on, setOn] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [denied, setDenied] = useState(false)
 
   useEffect(() => {
     const s = autoLogSupport()
     setSupport(s)
     if (s !== "ready") return
-    const check = () => {
-      autoLogEnabled().then(setEnabled)
-      smsReadingStatus().then((st) => setSms(st ? st.granted : null))
-    }
+    const check = () => smsStatus().then((st) => st && setOn(st.on))
     check()
     // Coming back from Android settings.
     const onVisible = () => document.visibilityState === "visible" && check()
@@ -42,73 +27,55 @@ export function AutoLogSection() {
 
   if (!support) return null
 
-  async function allowSms() {
-    setSmsAsked(true)
-    setSms(await requestSmsReading())
+  async function toggle(next: boolean) {
+    setBusy(true)
+    setDenied(false)
+    const st = await setSmsReading(next)
+    setBusy(false)
+    if (!st) return
+    setOn(st.on)
+    if (next && !st.granted) setDenied(true)
   }
 
   return (
     <section className="border-t border-[var(--hairline)] pt-6">
-      <h2 className="mb-5 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ink-3)]">Auto-log UPI payments</h2>
-
-      {support !== "ready" && (
-        <div>
-          <p className="text-sm font-medium text-[var(--ink)]">Pay anywhere, log in Fintra</p>
+      <h2 className="mb-5 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ink-3)]">Auto-log from bank SMS</h2>
+      <div className="flex items-start justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-[var(--ink)]">
+            {support === "ready" ? (on ? "On" : "Off") : "Catch payments automatically"}
+          </p>
           <p className="mt-0.5 text-xs text-[var(--ink-3)]">
-            {support === "web" ? "Available in the Fintra Android app." : "Install the latest Fintra app to use this."}
+            {support === "web" && "Available in the Fintra Android app."}
+            {support === "update-app" && "Install the latest Fintra app to use this."}
+            {support === "ready" &&
+              "Optional. Reads your bank's debit SMS on your phone to confirm payments and catch ones you forgot to log, and asks before logging anything. Only bank senders that mention a debit are read; OTPs and personal messages are never kept."}
           </p>
         </div>
+        {support === "ready" && (
+          <label className="flex shrink-0 cursor-pointer items-center gap-2 pt-0.5">
+            <span className="sr-only">Auto-log from bank SMS</span>
+            <input
+              type="checkbox"
+              checked={on}
+              disabled={busy}
+              onChange={(e) => toggle(e.target.checked)}
+              className="h-6 w-6 accent-[var(--brand)]"
+            />
+          </label>
+        )}
+      </div>
+      {denied && (
+        <p className="mt-3 text-xs text-[var(--ink-3)]">
+          SMS permission wasn&apos;t given. If Android didn&apos;t ask: Settings → Apps → Fintra → ⋮ (top right) → Allow
+          restricted settings, then Permissions → SMS → Allow, and switch this on again.
+        </p>
       )}
-
-      {support === "ready" && (
-        <div className="space-y-6">
-          {sms !== null && (
-            <div>
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-[var(--ink)]">Read bank SMS · {sms ? "On" : "Off"}</p>
-                  <p className="mt-0.5 text-xs text-[var(--ink-3)]">
-                    Spots your bank&apos;s debit SMS for every UPI or card payment and asks before logging. Only messages
-                    from bank senders that mention a debit are read; OTPs and personal messages are never kept.
-                  </p>
-                </div>
-                {!sms && (
-                  <button onClick={allowSms} className={BUTTON}>
-                    Allow
-                  </button>
-                )}
-              </div>
-              {!sms && smsAsked && (
-                <p className="mt-3 text-xs text-[var(--ink-3)]">
-                  Not allowed. If Android didn&apos;t ask, open Settings → Apps → Fintra → ⋮ (top right) → Allow restricted
-                  settings, then Permissions → SMS → Allow.
-                </p>
-              )}
-            </div>
-          )}
-
-          <div>
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--ink)]">Payment notifications · {enabled ? "On" : "Off"}</p>
-                <p className="mt-0.5 text-xs text-[var(--ink-3)]">
-                  Spots payments in Google Pay, PhonePe, Paytm and BHIM notifications. Other apps are ignored.
-                </p>
-              </div>
-              <button onClick={() => openAutoLogSettings()} className={BUTTON}>
-                {enabled ? "Manage" : "Turn on"}
-              </button>
-            </div>
-            {!enabled && (
-              <p className="mt-3 text-xs text-[var(--ink-3)]">
-                In the list, turn on Fintra. If Android says it&apos;s a restricted setting: open Settings → Apps → Fintra →
-                ⋮ (top right) → Allow restricted settings, then try again.
-              </p>
-            )}
-          </div>
-
-          <p className="text-xs text-[var(--ink-3)]">Everything is read on your phone; nothing is sent until you tap Log.</p>
-        </div>
+      {support === "ready" && !on && !denied && (
+        <p className="mt-3 text-xs text-[var(--ink-3)]">
+          Turning it off stops reading right away. To remove the permission too: Settings → Apps → Fintra → Permissions →
+          SMS → Don&apos;t allow.
+        </p>
       )}
     </section>
   )
