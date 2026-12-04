@@ -9,9 +9,9 @@ import { ChatArtifact } from "./ChatArtifact";
 import { FollowUpPrompts } from "./FollowUpPrompts";
 import { InterruptCard } from "./InterruptCard";
 
-/* Correspondence, not chat balloons: the agent speaks in flat prose on the
-   paper background under a small byline; the user's words sit right-aligned
-   in a quiet tinted block. */
+/* Ask (FIN-42, redesign prototype): your messages are brand-blue bubbles on
+   the right; Fintra answers in white bubbles with a hairline border on the
+   left. Charts and tables widen to the full column. */
 
 interface Props {
   message: Message;
@@ -40,7 +40,7 @@ export function MessageBubble({
     return (
       <div className="flex justify-end">
         <div
-          className={`${isCompact ? "max-w-[85%] px-3 py-2 text-sm" : "max-w-[75%] px-4 py-3 text-sm leading-relaxed"} whitespace-pre-wrap rounded-xl rounded-br-sm bg-[var(--surface-2)] text-[var(--ink)]`}
+          className={`${isCompact ? "max-w-[85%] px-3 py-2 text-sm" : "max-w-[80%] px-3.5 py-3 text-[15px] leading-relaxed"} whitespace-pre-wrap rounded-[18px] rounded-tr-md bg-[var(--brand)] text-[var(--primary-foreground)]`}
         >
           {message.content}
         </div>
@@ -48,17 +48,14 @@ export function MessageBubble({
     );
   }
 
+  const wide = Boolean(message.chart || message.table || (message.interrupt && !message.interruptResolved));
   return (
-    <div>
-      {/* Byline */}
-      <div className={`flex items-center gap-2 ${isCompact ? "mb-1.5" : "mb-2"}`}>
-        <span aria-hidden className="h-px w-4 bg-[var(--brand)]" />
-        <span className="text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--ink-3)]">
-          Fintra
-        </span>
-      </div>
-
-      <div className={isCompact ? "text-sm" : "text-sm leading-relaxed"}>
+    <div className="flex">
+      <div
+        className={`rounded-[18px] rounded-tl-md border border-[var(--hairline)] bg-[var(--surface)] text-[var(--ink)] ${
+          isCompact ? "px-3 py-2 text-sm" : "px-3.5 py-3 text-[15px] leading-relaxed"
+        } ${wide ? "w-full" : "max-w-[85%]"}`}
+      >
         {/* Live activity log while the agent works */}
         {message.isStreaming && activityLog.length > 0 && (
           <div className={message.content ? (isCompact ? "mb-2" : "mb-3") : ""}>

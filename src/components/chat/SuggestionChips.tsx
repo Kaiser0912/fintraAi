@@ -16,12 +16,31 @@ export interface ChipSuggestion {
 
 interface Props {
   suggestions: ChipSuggestion[];
-  variant?: "pill" | "card";
+  variant?: "pill" | "card" | "row";
   disabled?: boolean;
   onSelect: (prompt: string, mode: "send" | "prefill") => void;
 }
 
 export function SuggestionChips({ suggestions, variant = "pill", disabled, onSelect }: Props) {
+  // One scrolling row of pills above the input (Ask, redesign prototype).
+  if (variant === "row") {
+    return (
+      <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:px-0">
+        {suggestions.map(({ label, prompt, mode }, idx) => (
+          <button
+            key={idx}
+            type="button"
+            onClick={() => onSelect(prompt ?? label, mode ?? "send")}
+            disabled={disabled}
+            className="min-h-10 shrink-0 whitespace-nowrap rounded-[20px] border border-[var(--hairline-strong)] bg-[var(--surface)] px-3.5 text-[13px] font-bold text-[var(--ink)] disabled:opacity-50"
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+    );
+  }
+
   if (variant === "pill") {
     return (
       <div className="flex flex-wrap gap-2">

@@ -24,16 +24,9 @@ export const ASSISTANT_SUGGESTIONS: ChipSuggestion[] = [
 // widget gets one line.
 export const CHAT_WELCOME: Message = {
   role: "ai",
-  content: `I read your ledger and act on it. Tell me what you spent and I'll log it; ask what happened and I'll explain the month.
+  content: `Tell me what you spent and I'll log it. Ask about the month or who owes you. I always check before changing anything.
 
-A few things that work well:
-• "Add ₹500 for food today" — logs it
-• "₹500 food, ₹200 cab, ₹1000 rent — all today" — logs all three
-• "Show last week's expenses" — pulls the records
-• "Update my last food expense to ₹600" — edits it
-• "Where did I spend most this month?" — names the culprit
-
-I'll always check with you before deleting anything or moving a large amount.`,
+Try “250 auto to office” or “How much did I spend on food this month?”`,
 };
 
 export const MODAL_WELCOME: Message = {
