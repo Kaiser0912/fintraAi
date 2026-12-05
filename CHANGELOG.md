@@ -7,6 +7,17 @@ entries marked **(new APK)**.
 Versions follow `versionName` in `android/app/build.gradle`. The build number
 (`versionCode`) is the GitHub Actions run number, shown in the APK file name.
 
+## Unreleased
+
+### Privacy (FIN-21)
+- Settings → Privacy: what's kept and where, a full privacy note at `/privacy`, and **Delete my account**.
+- Export now includes splits, who paid, who you paid, status and source.
+- Signing out turns off SMS reading and clears what's waiting.
+- Fintra's on-phone data is left out of Android backups; SMS diagnostics no longer record personal numbers and are cleared when SMS reading is turned off. **(new APK)**
+
+### Fixes
+- Pending and failed payments no longer count in totals, budgets, insights or Ask.
+
 ## 1.0.0 — 2026-12-05
 
 First signed release. **(new APK)** Uninstall the old app once before

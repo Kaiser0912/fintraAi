@@ -39,6 +39,9 @@ export function AuthProvider({
   }, [supabase]);
 
   const signOut = async () => {
+    // Android app: stop reading bank SMS and drop anything waiting, so the
+    // next person to sign in on this phone never gets your payments (FIN-21).
+    await import("@/lib/autoLog").then((m) => m.setSmsReading(false)).catch(() => {});
     await supabase.auth.signOut();
     setUser(null);
     router.push("/");

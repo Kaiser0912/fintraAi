@@ -43,8 +43,8 @@ final class AutoLogQueue {
 
     static void setOn(Context ctx, boolean on) {
         SharedPreferences.Editor e = prefs(ctx).edit().putBoolean(KEY_ON, on);
-        // Turning it off also drops anything waiting.
-        if (!on) e.putString(KEY_QUEUE, "[]");
+        // Turning it off also drops anything waiting and the diagnostics (FIN-21).
+        if (!on) e.putString(KEY_QUEUE, "[]").putString(KEY_SEEN, "[]");
         e.apply();
     }
 
