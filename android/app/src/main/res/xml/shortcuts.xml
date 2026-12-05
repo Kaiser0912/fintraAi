@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the app icon (FIN-26). Each opens a fintra:// deep link, which
+     the web app routes to the right screen. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_pay"
+        android:shortcutShortLabel="@string/shortcut_add_short"
+        android:shortcutLongLabel="@string/shortcut_add_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="fintra://pay"
+            android:targetPackage="com.fintra.app"
+            android:targetClass="com.fintra.app.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="log_cash"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_add"
+        android:shortcutShortLabel="@string/shortcut_log_short"
+        android:shortcutLongLabel="@string/shortcut_log_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="fintra://add"
+            android:targetPackage="com.fintra.app"
+            android:targetClass="com.fintra.app.MainActivity" />
+    </shortcut>
+</shortcuts>

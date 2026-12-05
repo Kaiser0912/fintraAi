@@ -4,4 +4,9 @@
     <string name="title_activity_main">Fintra</string>
     <string name="package_name">com.fintra.app</string>
     <string name="custom_url_scheme">com.fintra.app</string>
+    <!-- Launcher shortcuts (FIN-26) -->
+    <string name="shortcut_add_short">Add expense</string>
+    <string name="shortcut_add_long">Add expense: pay and log</string>
+    <string name="shortcut_log_short">Log cash</string>
+    <string name="shortcut_log_long">Log a cash expense</string>
 </resources>

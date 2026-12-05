@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Splash (FIN-26): the app's page background, light and dark -->
+    <color name="splash_background">#F5F6FB</color>
+    <color name="brand">#3355E0</color>
+</resources>

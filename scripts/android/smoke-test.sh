@@ -209,6 +209,29 @@ case "$url" in
   *) bad "cold-start sign-in link was lost (WebView url: '${url:-none}')";;
 esac
 
+echo "== app deep links and shortcuts (FIN-26)"
+# Not signed in on the emulator, so /pay itself redirects to sign-in: check
+# the app followed the link instead. The app loads the live site, which gets
+# web changes only after merge: on a PR a miss is a warning.
+soft() { if [ "$GITHUB_EVENT_NAME" = pull_request ]; then echo "WARN  $* (live site not updated until merge)" | tee -a "$RESULTS"; else bad "$*"; fi; }
+last_link() { page_eval 'sessionStorage.getItem("fintra-last-deep-link")'; }
+adb shell am start -W -a android.intent.action.VIEW -d "fintra://add" -p "$PKG" >/dev/null 2>&1
+sleep 4
+got=$(last_link)
+[ "$got" = "fintra://add" ] && pass "fintra://add followed while running" || soft "fintra://add not followed (got: '${got:-none}')"
+adb shell am force-stop "$PKG"
+sleep 2
+adb shell am start -W -a android.intent.action.VIEW -d "fintra://pay" -p "$PKG" >/dev/null 2>&1
+got=""
+for i in $(seq 1 40); do got=$(last_link); [ "$got" = "fintra://pay" ] && break; sleep 1; done
+shot 7-deep-link-pay
+[ "$got" = "fintra://pay" ] && pass "fintra://pay followed on cold start" || soft "fintra://pay not followed on cold start (got: '${got:-none}')"
+shortcuts=$(adb shell dumpsys shortcut 2>/dev/null | grep -A400 "Package: $PKG" | grep -oE "id=(add_expense|log_cash)" | sort -u | tr '\n' ' ')
+case "$shortcuts" in
+  *add_expense*log_cash*) pass "launcher shortcuts registered ($shortcuts)";;
+  *) bad "launcher shortcuts missing (got: '${shortcuts:-none}')";;
+esac
+
 echo "== crashes"
 adb logcat -d -b crash > "$OUT/crash.txt" 2>/dev/null
 if grep -q "$PKG" "$OUT/crash.txt"; then bad "app crashed (see crash.txt)"; grep -m5 -A5 "$PKG" "$OUT/crash.txt" | tee -a "$RESULTS"; else pass "no app crashes"; fi
