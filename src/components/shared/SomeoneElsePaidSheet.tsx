@@ -8,6 +8,7 @@
 import { useEffect, useState } from "react"
 import { Minus, Plus } from "lucide-react"
 import { FIELD, LABEL, Segmented, Sheet, inr, round2, today } from "./Sheet"
+import { splitShare } from "@/lib/ledger"
 
 interface Category {
   id: string
@@ -37,7 +38,7 @@ export function SomeoneElsePaidSheet({ onClose, onSaved }: { onClose: () => void
 
   const totalNum = Number(total)
   const totalOk = Number.isFinite(totalNum) && totalNum > 0
-  const share = mode === "equal" ? (totalOk ? round2(totalNum / people) : 0) : round2(Number(mine))
+  const share = mode === "equal" ? (totalOk ? splitShare(totalNum, people) : 0) : round2(Number(mine))
   const shareOk = Number.isFinite(share) && share >= 0 && (!totalOk || share <= totalNum) && (mode === "equal" || mine !== "")
   const ok = what.trim().length > 0 && totalOk && who.trim().length > 0 && shareOk && Boolean(categoryId)
 

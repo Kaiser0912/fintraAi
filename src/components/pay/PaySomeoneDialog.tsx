@@ -15,6 +15,7 @@ import { FIELD, LABEL, Segmented, Sheet, inr, round2 } from "@/components/shared
 import { guessCategory } from "@/lib/categoryGuess"
 import { isUpiId, targetFromUpiId, type PayDraft } from "@/lib/upiQr"
 import { addRecentLogged, createPendingPayment, deletePayment, markPaid, type PendingPayment } from "@/lib/payFlow"
+import { splitShare } from "@/lib/ledger"
 
 export const OPEN_PAY_SOMEONE = "open-pay-someone"
 
@@ -73,7 +74,7 @@ function PaySomeone({ onClose }: { onClose: () => void }) {
 
   const amt = Number(amount)
   const amtOk = Number.isFinite(amt) && amt > 0 && amt <= 1_00_000
-  const share = !splitOn ? amt : mode === "equal" ? round2(amt / people) : round2(Number(mine))
+  const share = !splitOn ? amt : mode === "equal" ? splitShare(amt, people) : round2(Number(mine))
   const shareOk = !splitOn || (Number.isFinite(share) && share >= 0 && share <= amt && (mode === "equal" || mine !== ""))
   const upiOk = isUpiId(upi)
   const ok = upiOk && amtOk && shareOk && Boolean(categoryId)

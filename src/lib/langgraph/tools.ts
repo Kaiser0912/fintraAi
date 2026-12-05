@@ -451,6 +451,7 @@ export const getReportToolDef = tool(
       .from("transactions")
       .select("type, amount, categories(name)")
       .eq("user_id", userId)
+      .eq("status", "paid") // pending/failed payments don't count
       .gte("date", startDate)
       .lte("date", endDate);
 
@@ -709,6 +710,7 @@ async function getBudgetStatusReport(db: DbClient, userId: string): Promise<stri
           .select("amount, category_id")
           .eq("user_id", userId)
           .eq("type", "expense")
+          .eq("status", "paid") // pending/failed payments don't count
           .gte("date", start)
           .lte("date", end),
       ]);
