@@ -46,15 +46,41 @@ jobs:
       - name: Sync Capacitor config into the Android project
         run: npx cap sync android
 
-      - name: Build debug APK
+      # FIN-34: signed release APK, so each new build installs over the last
+      # one. The keystore lives only in GitHub secrets (ANDROID_KEYSTORE_BASE64,
+      # ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD).
+      # Until they're set, this falls back to a debug build.
+      - name: Build APK
         working-directory: android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          FINTRA_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          FINTRA_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          FINTRA_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          FINTRA_VERSION_CODE: ${{ github.run_number }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
+          mkdir -p ../apk-out
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/fintra-release.jks"
+            export FINTRA_KEYSTORE_PATH="$RUNNER_TEMP/fintra-release.jks"
+            ./gradlew assembleRelease --no-daemon
+            cp app/build/outputs/apk/release/app-release.apk "../apk-out/fintra-$FINTRA_VERSION_CODE.apk"
+            rm -f "$FINTRA_KEYSTORE_PATH"
+          else
+            echo "::warning::Release keystore secrets aren't set, so this is a debug build (it won't install over a signed one)."
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "../apk-out/fintra-$FINTRA_VERSION_CODE-debug.apk"
+          fi
+
+      - name: Show who signed the APK
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs apk-out/*.apk | grep -E "Signer #1 certificate (DN|SHA-256)"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: fintra-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: fintra-apk-${{ github.run_number }}
+          path: apk-out/*.apk
           retention-days: 30

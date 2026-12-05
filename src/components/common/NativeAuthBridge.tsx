@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
+import { useRouter } from "next/navigation"
 import { isNativeApp, NATIVE_AUTH_CALLBACK } from "@/lib/native"
 
 /**
@@ -15,7 +16,10 @@ import { isNativeApp, NATIVE_AUTH_CALLBACK } from "@/lib/native"
  *  - app still running  → `appUrlOpen` event
  *  - app was restarted by Android while the user was in Chrome → the link is
  *    the launch URL, which must be read with getLaunchUrl() on startup.
- * It also skips the marketing landing page (/ → /dashboard).
+ * It also skips the marketing landing page (/ → /dashboard), and opens the
+ * app's own deep links (FIN-26, used by the launcher shortcuts):
+ *  - fintra://pay → Pay
+ *  - fintra://add → Add expense
  */
 const HANDLED_KEY = "fintra-native-auth-handled"
 
@@ -26,6 +30,14 @@ function alreadyHandled(token: string): boolean {
   } catch {
     // storage unavailable: worst case the same code is tried twice and fails harmlessly
   }
+  return false
+}
+
+function alreadyHandledLaunch(url: string): boolean {
+  try {
+    if (sessionStorage.getItem(LAUNCH_KEY) === url) return true
+    sessionStorage.setItem(LAUNCH_KEY, url)
+  } catch {}
   return false
 }
 
@@ -46,6 +58,26 @@ function showCover(text: string) {
     '<div style="width:28px;height:28px;border-radius:50%;border:3px solid currentColor;border-right-color:transparent;opacity:.6;animation:fintra-spin .8s linear infinite"></div>' +
     `<div>${text}</div><style>@keyframes fintra-spin{to{transform:rotate(360deg)}}</style>`
   document.body.appendChild(el)
+}
+
+const DEEP_LINKS: Record<string, string> = {
+  pay: "/pay",
+  add: "/dashboard?add=1",
+}
+
+/** The screen a fintra:// link opens, or null for other links. */
+export function deepLinkPath(url: string | undefined | null): string | null {
+  const m = url?.match(/^fintra:\/\/([a-z]+)/i)
+  return m ? DEEP_LINKS[m[1].toLowerCase()] ?? "/dashboard" : null
+}
+
+const LAUNCH_KEY = "fintra-launch-link"
+
+/** Last deep link followed (read by the emulator smoke test). */
+function noteDeepLink(url: string) {
+  try {
+    sessionStorage.setItem("fintra-last-deep-link", url)
+  } catch {}
 }
 
 /** Returns true when it navigated away to finish (or report) a sign-in. */
@@ -69,6 +101,8 @@ async function finishFromLink(url: string | undefined | null): Promise<boolean> 
 }
 
 export function NativeAuthBridge() {
+  const router = useRouter()
+
   useEffect(() => {
     if (!isNativeApp()) return
     let remove: (() => void) | undefined
@@ -81,6 +115,16 @@ export function NativeAuthBridge() {
       const launch = await App.getLaunchUrl().catch(() => undefined)
       if (await finishFromLink(launch?.url)) return
 
+      // Cold start from a shortcut. The launch URL stays the same for the
+      // whole run, so it's followed once (not again on every page load).
+      const launchPath = deepLinkPath(launch?.url)
+      if (launchPath && !alreadyHandledLaunch(launch!.url)) {
+        noteDeepLink(launch!.url)
+        showCover("Opening Fintra…")
+        window.location.replace(launchPath)
+        return
+      }
+
       if (window.location.pathname === "/") {
         showCover("Opening Fintra…")
         window.location.replace("/dashboard")
@@ -89,7 +133,12 @@ export function NativeAuthBridge() {
 
       if (cancelled) return
       const handle = await App.addListener("appUrlOpen", ({ url }) => {
-        void finishFromLink(url)
+        const path = deepLinkPath(url)
+        if (path) {
+          noteDeepLink(url)
+          router.push(path)
+        }
+        else void finishFromLink(url)
       })
       remove = () => handle.remove()
     })()
@@ -98,6 +147,6 @@ export function NativeAuthBridge() {
       cancelled = true
       remove?.()
     }
-  }, [])
+  }, [router])
   return null
 }

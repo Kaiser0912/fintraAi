@@ -1,5 +1,15 @@
 apply plugin: 'com.android.application'
 
+// Version (FIN-34). versionName is set here by hand for each release (see
+// CHANGELOG.md); versionCode comes from the CI run number so every build can
+// install over the previous one.
+def fintraVersionName = '1.0.0'
+def fintraVersionCode = (System.getenv('FINTRA_VERSION_CODE') ?: '1').toInteger()
+
+// Release signing (FIN-34): the keystore comes from GitHub secrets in CI and
+// is never in the repo. Without it, release builds are left unsigned.
+def releaseKeystore = System.getenv('FINTRA_KEYSTORE_PATH')
+
 android {
     namespace = "com.fintra.app"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,8 +17,8 @@ android {
         applicationId "com.fintra.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode fintraVersionCode
+        versionName fintraVersionName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,8 +26,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        release {
+            if (releaseKeystore) {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('FINTRA_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('FINTRA_KEY_ALIAS')
+                keyPassword System.getenv('FINTRA_KEY_PASSWORD')
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseKeystore) {
+                signingConfig signingConfigs.release
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

@@ -15,10 +15,22 @@ import { InstallSection } from "@/components/settings/InstallSection"
 import { AutoLogSection } from "@/components/settings/AutoLogSection"
 import { PaymentsSection } from "@/components/settings/PaymentsSection"
 import Link from "next/link"
+import { useEffect, useState } from "react"
+import { isNativeApp } from "@/lib/native"
 import { LogOut } from "lucide-react"
 
 export default function SettingsPage() {
   const { signOut } = useAuth()
+  const [appVersion, setAppVersion] = useState<string | null>(null)
+
+  // Android app: which build is installed (FIN-34).
+  useEffect(() => {
+    if (!isNativeApp()) return
+    import("@capacitor/app")
+      .then(({ App }) => App.getInfo())
+      .then((i) => setAppVersion(`${i.version} (build ${i.build})`))
+      .catch(() => {})
+  }, [])
 
   return (
     <div className="mx-auto max-w-3xl px-5 pb-12 pt-4 sm:px-8 lg:pb-16 lg:pt-10">
@@ -64,7 +76,7 @@ export default function SettingsPage() {
         </button>
       </div>
 
-      <p className="pt-8 text-center text-xs text-[var(--ink-3)]">Fintra · v0.1</p>
+      <p className="pt-8 text-center text-xs text-[var(--ink-3)]">{appVersion ? `Fintra app ${appVersion}` : "Fintra"}</p>
     </div>
   )
 }
