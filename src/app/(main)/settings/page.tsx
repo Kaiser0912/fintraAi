@@ -2,7 +2,7 @@
 
 // Settings (FIN-43), from the redesign prototype: white cards on the page
 // background — profile, Payments, Auto-log from bank SMS, Repeats every
-// month, Fintra AI, Appearance, Data, Install, Labs — then Sign out.
+// month, Fintra AI, Appearance, Data, Privacy, Install, Labs — then Sign out.
 // Reached from the avatar on phones.
 
 import { useAuth } from "@/components/auth/AuthProvider"
@@ -14,6 +14,7 @@ import { DataSection } from "@/components/settings/DataSection"
 import { InstallSection } from "@/components/settings/InstallSection"
 import { AutoLogSection } from "@/components/settings/AutoLogSection"
 import { PaymentsSection } from "@/components/settings/PaymentsSection"
+import { PrivacySection } from "@/components/settings/PrivacySection"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { isNativeApp } from "@/lib/native"
@@ -53,6 +54,7 @@ export default function SettingsPage() {
         </Section>
 
         <DataSection />
+        <PrivacySection />
         <InstallSection />
 
         {/* Labs — test pages for features in progress (the app has no address bar) */}

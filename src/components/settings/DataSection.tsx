@@ -69,7 +69,7 @@ export function DataSection() {
           <div className="min-w-0">
             <p className="text-sm font-medium text-[var(--ink)]">Export to CSV</p>
             <p className="text-xs text-[var(--ink-3)] mt-0.5">
-              Download every transaction as a spreadsheet.
+              Download all your entries, with splits, payees and status, as a spreadsheet.
             </p>
           </div>
           <Button

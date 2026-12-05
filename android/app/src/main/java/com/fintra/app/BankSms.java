@@ -56,7 +56,9 @@ final class BankSms {
     static String offer(Context ctx, String address, String body, long date) {
         if (!AutoLogQueue.isOn(ctx)) return "off";
         String result = check(address, body);
-        AutoLogQueue.logSeen(ctx, "sms:" + (address == null ? "" : address.trim()), date, result);
+        // Diagnostics name bank senders only: a personal number is never kept (FIN-21).
+        String sender = "sms-personal-number".equals(result) ? "personal number" : (address == null ? "" : address.trim());
+        AutoLogQueue.logSeen(ctx, "sms:" + sender, date, result);
         if (!"kept".equals(result)) return result;
         try {
             JSONObject item = new JSONObject();
