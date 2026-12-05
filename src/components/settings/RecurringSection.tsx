@@ -93,10 +93,10 @@ export function RecurringSection() {
   }
 
   return (
-    <section className="border-t border-[var(--hairline)] pt-6">
+    <section className="rounded-[20px] border border-[var(--hairline)] bg-[var(--surface)] p-4 sm:p-5">
       <div className="mb-5 flex items-center justify-between">
-        <h2 className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ink-3)]">
-          Recurring
+        <h2 className="text-base font-extrabold text-[var(--ink)]">
+          Repeats every month
         </h2>
         <button
           onClick={openNew}

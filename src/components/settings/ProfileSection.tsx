@@ -71,8 +71,8 @@ export function ProfileSection() {
   }
 
   return (
-    <section className="border-t border-[var(--hairline)] pt-6 first:border-t-0 first:pt-0 lg:first:border-t lg:first:pt-6">
-      <h2 className="mb-5 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ink-3)]">
+    <section className="rounded-[20px] border border-[var(--hairline)] bg-[var(--surface)] p-4 sm:p-5">
+      <h2 className="mb-4 text-base font-extrabold text-[var(--ink)]">
         Profile
       </h2>
 

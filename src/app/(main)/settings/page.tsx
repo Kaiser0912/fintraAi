@@ -1,5 +1,10 @@
 "use client"
 
+// Settings (FIN-43), from the redesign prototype: white cards on the page
+// background — profile, Payments, Auto-log from bank SMS, Repeats every
+// month, Fintra AI, Appearance, Data, Install, Labs — then Sign out.
+// Reached from the avatar on phones.
+
 import { useAuth } from "@/components/auth/AuthProvider"
 import { ThemeToggle } from "@/components/navbar/ThemeToggle"
 import { ProfileSection } from "@/components/settings/ProfileSection"
@@ -8,6 +13,7 @@ import { AiSettingsSection } from "@/components/settings/AiSettingsSection"
 import { DataSection } from "@/components/settings/DataSection"
 import { InstallSection } from "@/components/settings/InstallSection"
 import { AutoLogSection } from "@/components/settings/AutoLogSection"
+import { PaymentsSection } from "@/components/settings/PaymentsSection"
 import Link from "next/link"
 import { LogOut } from "lucide-react"
 
@@ -15,44 +21,26 @@ export default function SettingsPage() {
   const { signOut } = useAuth()
 
   return (
-    <div className="mx-auto max-w-3xl px-5 pt-6 pb-12 sm:px-8 lg:pt-12 lg:pb-16">
-      {/* Mobile gets the title from the app header */}
-      <div className="hidden lg:block">
-        <div className="flex items-center gap-3">
-          <span aria-hidden className="h-px w-6 bg-[var(--brand)]" />
-          <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ink-3)]">
-            Preferences
-          </p>
-        </div>
-        <h1 className="font-display mt-3 text-[32px] font-semibold tracking-tight text-[var(--ink)]">
-          Settings
-        </h1>
-      </div>
+    <div className="mx-auto max-w-3xl px-5 pb-12 pt-4 sm:px-8 lg:pb-16 lg:pt-10">
+      {/* Phones get the title (and a back arrow) from the app header */}
+      <h1 className="mb-6 hidden text-[26px] font-extrabold tracking-tight text-[var(--ink)] lg:block">Settings</h1>
 
-      <div className="mt-0 space-y-10 lg:mt-10">
+      <div className="flex flex-col gap-3.5">
         {/* Profile — account management lives inline here, the one home for it */}
         <ProfileSection />
 
-        {/* Appearance */}
+        <PaymentsSection />
+        <AutoLogSection />
+        <RecurringSection />
+        <AiSettingsSection />
+
         <Section title="Appearance">
-          <Row title="Theme" desc="Switch between light and dark.">
+          <Row title="Theme" desc="Light, dark, or follow your phone.">
             <ThemeToggle />
           </Row>
         </Section>
 
-        {/* AI */}
-        <AiSettingsSection />
-
-        {/* Recurring */}
-        <RecurringSection />
-
-        {/* Data */}
         <DataSection />
-
-        {/* Auto-log UPI payments (Android app) */}
-        <AutoLogSection />
-
-        {/* Install as app (PWA) */}
         <InstallSection />
 
         {/* Labs — test pages for features in progress (the app has no address bar) */}
@@ -60,60 +48,41 @@ export default function SettingsPage() {
           <Row title="Bank SMS diagnostics" desc="What bank SMS auto-log looked at, and how Fintra read it.">
             <Link
               href="/labs/sms"
-              className="inline-flex min-h-11 items-center rounded-lg border border-[var(--hairline-strong)] px-4 text-sm font-medium text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-2)]"
+              className="inline-flex min-h-11 items-center rounded-xl border border-[var(--hairline-strong)] px-4 text-sm font-bold text-[var(--ink)] transition-colors duration-150 hover:bg-[var(--surface-2)]"
             >
               Open
             </Link>
           </Row>
         </Section>
 
-        {/* Sign out */}
-        <div className="border-t border-[var(--hairline)] pt-6">
-          <button
-            onClick={() => signOut()}
-            className="cursor-pointer inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--hairline-strong)] px-5 text-sm font-medium text-[var(--neg)] transition-colors duration-150 ease-out hover:border-[var(--neg)] hover:bg-[var(--neg-bg)]"
-          >
-            <LogOut className="h-4 w-4" aria-hidden />
-            Sign out
-          </button>
-        </div>
+        <button
+          onClick={() => signOut()}
+          className="mt-1 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-[14px] border border-[var(--neg)] bg-transparent px-5 text-sm font-bold text-[var(--neg)] transition-colors duration-150 hover:bg-[var(--neg-bg)]"
+        >
+          <LogOut className="h-4 w-4" aria-hidden />
+          Sign out
+        </button>
       </div>
 
-      <p className="pt-10 text-xs text-[var(--ink-3)]">Fintra · v0.1</p>
+      <p className="pt-8 text-center text-xs text-[var(--ink-3)]">Fintra · v0.1</p>
     </div>
   )
 }
 
-function Section({
-  title,
-  children,
-}: {
-  title: string
-  children: React.ReactNode
-}) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section className="border-t border-[var(--hairline)] pt-6 first:border-t-0 first:pt-0 lg:first:border-t lg:first:pt-6">
-      <h2 className="mb-5 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ink-3)]">
-        {title}
-      </h2>
+    <section className="rounded-[20px] border border-[var(--hairline)] bg-[var(--surface)] p-4 sm:p-5">
+      <h2 className="mb-4 text-base font-extrabold text-[var(--ink)]">{title}</h2>
       {children}
     </section>
   )
 }
 
-function Row({
-  title,
-  desc,
-  children,
-}: {
-  title: string
-  desc: string
-  children: React.ReactNode
-}) {
+function Row({ title, desc, children }: { title: string; desc: string; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-4 py-1">
       <div className="min-w-0">
-        <p className="text-sm font-medium text-[var(--ink)]">{title}</p>
+        <p className="text-sm font-bold text-[var(--ink)]">{title}</p>
         <p className="mt-0.5 text-xs text-[var(--ink-3)]">{desc}</p>
       </div>
       <div className="shrink-0">{children}</div>
