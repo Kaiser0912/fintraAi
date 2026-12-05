@@ -17,6 +17,7 @@
 
 import { isNativeApp } from "@/lib/native"
 import type { PayDraft } from "@/lib/upiQr"
+import { isUnevenSplit } from "@/lib/ledger"
 
 export const UPI_APPS = [
   { id: "gpay", label: "Google Pay", pkg: "com.google.android.apps.nbu.paisa.user" },
@@ -147,7 +148,7 @@ export async function createPendingPayment(draft: PayDraft): Promise<PendingPaym
     body.paidAmount = total
     body.splitTotal = total
     body.splitPeople = draft.split.people
-    body.splitUneven = Math.abs(draft.split.share * draft.split.people - total) > 0.01
+    body.splitUneven = isUnevenSplit(total, draft.split.people, draft.split.share)
   }
   const res = await fetch("/api/transactions", {
     method: "POST",

@@ -1,5 +1,6 @@
 import { type Db } from "@/utils/supabase/db";
 import { toApiTransaction, TX_SELECT } from "@/lib/transactionApi";
+import { summarizeTotals, computeBudgets, computePace } from "@/lib/ledger";
 
 // ─── Shared dashboard data loaders ──────────────────────────────────────────────
 //
@@ -43,53 +44,15 @@ export async function getSummaryData(
 ): Promise<SummaryData> {
   const { data: transactions, error } = await db
     .from("transactions")
-    .select("type, amount, categories(id, name, icon)")
+    .select("type, amount, status, categories(id, name, icon)")
     .eq("user_id", userId)
+    .eq("status", "paid")
     .gte("date", startDate.split("T")[0])
     .lte("date", endDate.split("T")[0]);
 
   if (error) throw error;
 
-  const totalIncome = (transactions ?? [])
-    .filter((t) => t.type === "income")
-    .reduce((sum, t) => sum + Number(t.amount), 0);
-
-  const totalExpense = (transactions ?? [])
-    .filter((t) => t.type === "expense")
-    .reduce((sum, t) => sum + Number(t.amount), 0);
-
-  function aggregateByCategory(type: "income" | "expense"): CategoryBreakdown[] {
-    const total = type === "income" ? totalIncome : totalExpense;
-    const map = new Map<string, { id: string; name: string; icon: string; total: number }>();
-    (transactions ?? [])
-      .filter((t) => t.type === type)
-      .forEach((t) => {
-        const rawCat = t.categories as
-          | { id: string; name: string; icon: string }
-          | { id: string; name: string; icon: string }[]
-          | null;
-        const cat = Array.isArray(rawCat) ? rawCat[0] ?? null : rawCat;
-        if (!cat) return;
-        const existing = map.get(cat.id);
-        if (existing) existing.total += Number(t.amount);
-        else map.set(cat.id, { id: cat.id, name: cat.name, icon: cat.icon, total: Number(t.amount) });
-      });
-    return Array.from(map.values())
-      .sort((a, b) => b.total - a.total)
-      .map((c) => ({
-        categoryId: c.id,
-        name: c.name,
-        icon: c.icon,
-        totalAmount: c.total,
-        percentage: total > 0 ? Math.round((c.total / total) * 100) : 0,
-      }));
-  }
-
-  return {
-    total: { totalIncome, totalExpense, netBalance: totalIncome - totalExpense },
-    incomeByCategory: aggregateByCategory("income"),
-    expenseByCategory: aggregateByCategory("expense"),
-  };
+  return summarizeTotals(transactions ?? []);
 }
 
 // ─── Insights (deterministic briefing signal) ───────────────────────────────────
@@ -137,6 +100,7 @@ export async function getInsightsData(db: Db, userId: string): Promise<InsightsD
         .from("transactions")
         .select("type, amount, date, categories(name)")
         .eq("user_id", userId)
+        .eq("status", "paid")
         .gte("date", ymd(prevStart))
         .lte("date", ymd(new Date(now.getFullYear(), now.getMonth() + 1, 0))),
       db
@@ -408,52 +372,17 @@ export async function getBudgetsData(db: Db, userId: string): Promise<BudgetsDat
         .eq("user_id", userId),
       db
         .from("transactions")
-        .select("amount, category_id")
+        .select("type, amount, category_id, status")
         .eq("user_id", userId)
         .eq("type", "expense")
+        .eq("status", "paid")
         .gte("date", start)
         .lte("date", end),
     ]);
 
   if (bErr || tErr) throw bErr ?? tErr;
 
-  const rows = txns ?? [];
-  const spentByCategory = new Map<string, number>();
-  let totalExpense = 0;
-  for (const t of rows) {
-    const amt = Number(t.amount);
-    totalExpense += amt;
-    if (t.category_id)
-      spentByCategory.set(t.category_id, (spentByCategory.get(t.category_id) ?? 0) + amt);
-  }
-
-  const pct = (spent: number, amount: number) =>
-    amount > 0 ? Math.round((spent / amount) * 100) : 0;
-
-  let overall: BudgetsData["overall"] = null;
-  const items: BudgetItem[] = [];
-
-  for (const b of budgets ?? []) {
-    const amount = Number(b.amount);
-    if (!b.category_id) {
-      overall = { id: b.id, amount, spent: totalExpense, percentage: pct(totalExpense, amount) };
-      continue;
-    }
-    const cat = Array.isArray(b.categories) ? b.categories[0] : b.categories;
-    const spent = spentByCategory.get(b.category_id) ?? 0;
-    items.push({
-      id: b.id,
-      categoryId: b.category_id,
-      categoryName: (cat as any)?.name ?? "Unknown",
-      categoryIcon: (cat as any)?.icon ?? "",
-      amount,
-      spent,
-      percentage: pct(spent, amount),
-    });
-  }
-
-  items.sort((a, b) => b.percentage - a.percentage);
-
+  const { overall, items, totalExpense } = computeBudgets(budgets ?? [], txns ?? []);
   return { month: label, overall, items, totalExpense };
 }
 
@@ -492,37 +421,19 @@ export interface PaceData {
   rent: number;
 }
 
-const RENT_NAMES = new Set(["rent", "rental"]);
-
 export async function getPaceData(db: Db, userId: string): Promise<PaceData> {
   const { start, end, label } = currentMonthRange();
   const { data, error } = await db
     .from("transactions")
-    .select("amount, date, status, categories(name)")
+    .select("type, amount, date, status, categories(name)")
     .eq("user_id", userId)
     .eq("type", "expense")
+    .eq("status", "paid")
     .gte("date", start)
     .lte("date", end);
   if (error) throw error;
 
-  const byDate = new Map<string, number>();
-  let rent = 0;
-  for (const row of data ?? []) {
-    if ((row as { status?: string }).status && (row as { status?: string }).status !== "paid") continue;
-    const cat = Array.isArray(row.categories) ? row.categories[0] : row.categories;
-    const amount = Number(row.amount) || 0;
-    if (cat && RENT_NAMES.has(String((cat as { name: string }).name).toLowerCase())) {
-      rent += amount;
-      continue;
-    }
-    const d = String(row.date).slice(0, 10);
-    byDate.set(d, (byDate.get(d) ?? 0) + amount);
-  }
+  const { daily, rent } = computePace(data ?? []);
   const [y, m] = label.split("-").map(Number);
-  return {
-    month: label,
-    daysInMonth: new Date(y, m, 0).getDate(),
-    daily: [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, amount]) => ({ date, amount: Math.round(amount * 100) / 100 })),
-    rent: Math.round(rent * 100) / 100,
-  };
+  return { month: label, daysInMonth: new Date(y, m, 0).getDate(), daily, rent };
 }

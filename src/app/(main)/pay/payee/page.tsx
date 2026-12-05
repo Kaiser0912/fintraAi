@@ -13,6 +13,7 @@ import { loadPayDraft, looksLikeMerchant, savePayDraft, type PayDraft } from "@/
 import { guessCategory } from "@/lib/categoryGuess"
 import { BigButton, Keypad, PayScreen, PickerRow } from "@/components/pay/ui"
 import { FIELD, Segmented, Sheet } from "@/components/shared/Sheet"
+import { splitShare } from "@/lib/ledger"
 
 interface Suggest {
   payee: { id: string; name: string; kind?: string } | null
@@ -111,7 +112,7 @@ export default function PayDetailsPage() {
   const qrAmount = merchant ? t.amount : null
   const amountNum = Number(amount || 0)
   const amountOk = Number.isFinite(amountNum) && amountNum > 0 && amountNum <= MAX_AMOUNT
-  const share = !splitOn ? amountNum : mode === "equal" ? (amountOk ? round2(amountNum / people) : 0) : round2(Number(mine))
+  const share = !splitOn ? amountNum : mode === "equal" ? (amountOk ? splitShare(amountNum, people) : 0) : round2(Number(mine))
   const shareOk = !splitOn || (Number.isFinite(share) && share >= 0 && share <= amountNum && (mode === "equal" || mine !== ""))
   const category = categories.find((c) => c.id === categoryId) ?? (suggest?.category?.id === categoryId ? suggest?.category : null)
   const canContinue = amountOk && shareOk && Boolean(categoryId)
@@ -310,7 +311,7 @@ export default function PayDetailsPage() {
           {amountOk && (
             <p className="rounded-2xl bg-[var(--brand-bg)] px-4 py-3 text-sm">
               {(() => {
-                const s = mode === "equal" ? round2(amountNum / people) : round2(Number(mine))
+                const s = mode === "equal" ? splitShare(amountNum, people) : round2(Number(mine))
                 if (!Number.isFinite(s) || (mode === "mine" && mine === "")) return "Enter your share to see the split."
                 if (s > amountNum) return "Your share can't be more than the bill."
                 return `You pay ₹${fmt(round2(amountNum))}; ₹${fmt(s)} counts as your spending and friends owe you ₹${fmt(round2(amountNum - s))}.`

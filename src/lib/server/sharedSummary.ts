@@ -1,4 +1,5 @@
 import { type Db } from "@/utils/supabase/db";
+import { computeShared } from "@/lib/ledger";
 
 /**
  * Money shared with friends for one month. None of these are income or
@@ -21,8 +22,6 @@ export interface SharedSummary {
   youOwe: number;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
 function monthBounds(year: number, month: number) {
   const pad = (n: number) => String(n).padStart(2, "0");
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -43,25 +42,5 @@ export async function getSharedSummary(db: Db, userId: string, year: number, mon
 
   if (error) throw error;
 
-  let fronted = 0, gotBack = 0, friendsCovered = 0, paidBack = 0;
-  for (const r of data ?? []) {
-    const amount = Number(r.amount);
-    if (r.type === "transfer") {
-      if (r.transfer_direction === "in") gotBack += amount;
-      else if (r.transfer_direction === "out") paidBack += amount;
-    } else if (r.type === "expense") {
-      if (r.split_payer) friendsCovered += amount;
-      else if (r.paid_amount != null && Number(r.paid_amount) > amount) fronted += Number(r.paid_amount) - amount;
-    }
-  }
-
-  return {
-    month: label,
-    fronted: round2(fronted),
-    gotBack: round2(gotBack),
-    friendsCovered: round2(friendsCovered),
-    paidBack: round2(paidBack),
-    owedToYou: round2(fronted - gotBack),
-    youOwe: round2(friendsCovered - paidBack),
-  };
+  return { month: label, ...computeShared(data ?? []) };
 }
