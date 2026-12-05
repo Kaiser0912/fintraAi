@@ -218,14 +218,22 @@ last_link() { page_eval 'sessionStorage.getItem("fintra-last-deep-link")'; }
 adb shell am start -W -a android.intent.action.VIEW -d "fintra://add" -p "$PKG" >/dev/null 2>&1
 sleep 4
 got=$(last_link)
-[ "$got" = "fintra://add" ] && pass "fintra://add followed while running" || soft "fintra://add not followed (got: '${got:-none}')"
+[ "$got" = "\"fintra://add\"" ] && pass "fintra://add followed while running" || soft "fintra://add not followed (got: '${got:-none}')"
 adb shell am force-stop "$PKG"
 sleep 2
-adb shell am start -W -a android.intent.action.VIEW -d "fintra://pay" -p "$PKG" >/dev/null 2>&1
+adb logcat -c 2>/dev/null
+am_out=$(adb shell am start -W -a android.intent.action.VIEW -d "fintra://pay" -p "$PKG" 2>&1 | tr '\n' ' ')
+echo "INFO  am: $am_out" | tee -a "$RESULTS"
 got=""
-for i in $(seq 1 40); do got=$(last_link); [ "$got" = "fintra://pay" ] && break; sleep 1; done
+for i in $(seq 1 40); do got=$(last_link); [ "$got" = "\"fintra://pay\"" ] && break; sleep 1; done
 shot 7-deep-link-pay
-[ "$got" = "fintra://pay" ] && pass "fintra://pay followed on cold start" || soft "fintra://pay not followed on cold start (got: '${got:-none}')"
+if [ "$got" = "\"fintra://pay\"" ]; then
+  pass "fintra://pay followed on cold start"
+else
+  soft "fintra://pay not followed on cold start (got: '${got:-none}', url: '$(webview_url)', top: $(top_activity))"
+  adb logcat -d > "$OUT/logcat-deep-link.txt" 2>/dev/null
+  grep -iE "fintra|ActivityTaskManager|Capacitor" "$OUT/logcat-deep-link.txt" | tail -25 | tee -a "$RESULTS"
+fi
 shortcuts=$(adb shell dumpsys shortcut 2>/dev/null | grep -A400 "Package: $PKG" | grep -oE "id=(add_expense|log_cash)" | sort -u | tr '\n' ' ')
 case "$shortcuts" in
   *add_expense*log_cash*) pass "launcher shortcuts registered ($shortcuts)";;
