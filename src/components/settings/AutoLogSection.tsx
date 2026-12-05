@@ -38,8 +38,8 @@ export function AutoLogSection() {
   }
 
   return (
-    <section className="border-t border-[var(--hairline)] pt-6">
-      <h2 className="mb-5 text-[11px] font-medium uppercase tracking-[0.18em] text-[var(--ink-3)]">Auto-log from bank SMS</h2>
+    <section className="rounded-[20px] border border-[var(--hairline)] bg-[var(--surface)] p-4 sm:p-5">
+      <h2 className="mb-4 text-base font-extrabold text-[var(--ink)]">Auto-log from bank SMS</h2>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-sm font-medium text-[var(--ink)]">

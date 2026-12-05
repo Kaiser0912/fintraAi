@@ -16,6 +16,7 @@ import { Check, Copy } from "lucide-react"
 import { loadPayDraft, looksLikeMerchant, type PayDraft } from "@/lib/upiQr"
 import {
   PAY_FALLBACK_KEY,
+  PREFERRED_APP_KEY,
   UPI_APPS,
   copyText,
   createPendingPayment,
@@ -29,7 +30,7 @@ import {
 import { BigButton, PayScreen } from "@/components/pay/ui"
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
-const LAST_APP_KEY = "fintra-last-upi-app"
+const LAST_APP_KEY = PREFERRED_APP_KEY
 
 export default function PayGoPage() {
   const router = useRouter()

@@ -56,6 +56,9 @@ export const PAY_FALLBACK_KEY = "fintra-pay-fallback"
 
 export type UpiApp = (typeof UPI_APPS)[number]
 
+/** The UPI app listed first on the Pay screen: set in Settings, or the last one used. */
+export const PREFERRED_APP_KEY = "fintra-last-upi-app"
+
 // ─── Pending payment marker ──────────────────────────────────────────────────
 
 const PENDING_KEY = "fintra-pay-pending"
