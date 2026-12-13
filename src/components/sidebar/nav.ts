@@ -6,6 +6,7 @@
 
 import { useEffect, useState } from "react"
 import { Home, ListOrdered, MessageCircle, Users } from "lucide-react"
+import { readCache, writeCache } from "@/lib/cache"
 
 export const NAV_TABS = [
   { name: "Home", href: "/dashboard", icon: Home },
@@ -41,10 +42,16 @@ export function useNeedsPurposeCount(): number {
   const [count, setCount] = useState(0)
   useEffect(() => {
     let cancelled = false
+    setCount(readCache<number>("needs-purpose") ?? 0)
     const load = () =>
       fetch("/api/transactions?needsPurpose=true&limit=1", { cache: "no-store" })
         .then((r) => (r.ok ? r.json() : null))
-        .then((d) => !cancelled && setCount(d?.pagination?.total ?? 0))
+        .then((d) => {
+          if (cancelled || !d) return
+          const n = d.pagination?.total ?? 0
+          setCount(n)
+          writeCache("needs-purpose", n)
+        })
         .catch(() => {})
     load()
     window.addEventListener("transaction-added", load)

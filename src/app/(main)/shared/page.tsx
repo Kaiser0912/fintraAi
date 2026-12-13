@@ -8,6 +8,8 @@ import { useCallback, useEffect, useState } from "react"
 import { SettleUpSheet } from "@/components/shared/SettleUpSheet"
 import { SomeoneElsePaidSheet } from "@/components/shared/SomeoneElsePaidSheet"
 import { inr } from "@/components/shared/Sheet"
+import { readCache, writeCache } from "@/lib/cache"
+import { monthBounds, sharedKey } from "@/lib/tabData"
 
 interface Summary {
   month: string
@@ -46,13 +48,6 @@ interface Row {
 }
 
 const whole = (n: number) => `₹${Math.round(Math.abs(n)).toLocaleString("en-IN")}`
-
-function monthBounds() {
-  const now = new Date()
-  const p = (n: number) => String(n).padStart(2, "0")
-  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
-  return { start: `${now.getFullYear()}-${p(now.getMonth() + 1)}-01`, end: `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(last)}` }
-}
 
 function toRow(t: Tx): Row {
   const day = new Date(t.date + "T00:00:00").toLocaleDateString("en-IN", { day: "numeric", month: "short" })
@@ -94,8 +89,14 @@ export default function SharedPage() {
   const [toast, setToast] = useState<string | null>(null)
 
   const load = useCallback(async () => {
+    // Instant tabs: paint this month's last copy, then refresh.
+    const { start, end } = monthBounds()
+    const cached = readCache<{ s: Summary; t: Tx[] }>(sharedKey())
+    if (cached) {
+      setSummary((prev) => prev ?? cached.s)
+      setRows((prev) => prev ?? cached.t.filter((x) => x.status === "paid" || x.type === "transfer").map(toRow))
+    }
     try {
-      const { start, end } = monthBounds()
       const [s, t] = await Promise.all([
         fetch("/api/shared", { cache: "no-store" }).then((r) => (r.ok ? r.json() : Promise.reject())),
         fetch(`/api/transactions?shared=true&startDate=${start}&endDate=${end}&limit=100`, { cache: "no-store" }).then((r) =>
@@ -104,6 +105,7 @@ export default function SharedPage() {
       ])
       setSummary(s)
       setRows((t.data as Tx[]).filter((x) => x.status === "paid" || x.type === "transfer").map(toRow))
+      writeCache(sharedKey(), { s, t: t.data })
       setFailed(false)
     } catch {
       setFailed(true)

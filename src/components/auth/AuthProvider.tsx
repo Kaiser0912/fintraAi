@@ -10,6 +10,7 @@ import {
 import { useRouter } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
 import { createClient } from "@/utils/supabase/client";
+import { clearCache, setCacheUser } from "@/lib/cache";
 
 type AuthContextValue = {
   user: User | null;
@@ -29,6 +30,10 @@ export function AuthProvider({
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
 
+  // Instant tabs cache belongs to whoever is signed in (see lib/cache). Set
+  // during render so screens never read the previous user's data.
+  if (typeof window !== "undefined") setCacheUser(user?.id ?? null);
+
   useEffect(() => {
     const {
       data: { subscription },
@@ -43,6 +48,7 @@ export function AuthProvider({
     // next person to sign in on this phone never gets your payments (FIN-21).
     await import("@/lib/autoLog").then((m) => m.setSmsReading(false)).catch(() => {});
     await supabase.auth.signOut();
+    clearCache();
     setUser(null);
     router.push("/");
     router.refresh();
