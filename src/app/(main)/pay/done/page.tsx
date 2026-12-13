@@ -9,6 +9,7 @@ import { Check, Undo2, Users } from "lucide-react"
 import { deletePayment, type PendingPayment } from "@/lib/payFlow"
 import { PAY_DONE_KEY } from "@/components/pay/PendingPaymentPrompt"
 import { BigButton, CenterScreen, SummaryCard } from "@/components/pay/ui"
+import { alertLevel, type AlertLevel } from "@/lib/budgetAlerts"
 
 const inr = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
 
@@ -19,7 +20,7 @@ interface Budgets {
 
 export default function PayDonePage() {
   const [done, setDone] = useState<PendingPayment | null | undefined>(undefined)
-  const [budgetLine, setBudgetLine] = useState<string | null>(null)
+  const [budgetLine, setBudgetLine] = useState<{ text: string; level: AlertLevel | null } | null>(null)
   const [undone, setUndone] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -36,12 +37,32 @@ export default function PayDonePage() {
       .then((b: Budgets | null) => {
         if (!b) return
         const item = d!.categoryId ? b.items.find((i) => i.categoryId === d!.categoryId) : undefined
+        // FIN-44: from 80% used, say how much of the budget is gone.
+        const pct = (spent: number, amount: number) => Math.round((spent / amount) * 100)
         if (item) {
           const left = item.amount - item.spent
-          setBudgetLine(left >= 0 ? `${inr(left)} left in ${item.categoryName} this month` : `${item.categoryName} is over budget by ${inr(-left)}`)
+          const level = alertLevel(item.spent, item.amount)
+          setBudgetLine({
+            level,
+            text:
+              left < 0
+                ? `${item.categoryName} is over budget by ${inr(-left)}`
+                : level
+                  ? `${pct(item.spent, item.amount)}% of your ${item.categoryName} budget used. ${inr(left)} left this month`
+                  : `${inr(left)} left in ${item.categoryName} this month`,
+          })
         } else if (b.overall) {
           const left = b.overall.amount - b.overall.spent
-          setBudgetLine(left >= 0 ? `${inr(left)} left of your monthly budget` : `Over your monthly budget by ${inr(-left)}`)
+          const level = alertLevel(b.overall.spent, b.overall.amount)
+          setBudgetLine({
+            level,
+            text:
+              left < 0
+                ? `Over your monthly budget by ${inr(-left)}`
+                : level
+                  ? `${pct(b.overall.spent, b.overall.amount)}% of your monthly budget used. ${inr(left)} left`
+                  : `${inr(left)} left of your monthly budget`,
+          })
         }
       })
       .catch(() => {})
@@ -117,7 +138,22 @@ export default function PayDonePage() {
           </span>
         </div>
       )}
-      {budgetLine && <p className="text-sm text-[var(--ink-2)]">{budgetLine}</p>}
+      {budgetLine &&
+        (budgetLine.level ? (
+          <p
+            className={`flex items-center gap-2.5 rounded-2xl px-4 py-3 text-sm font-semibold ${
+              budgetLine.level === "over" ? "bg-[var(--neg-bg)] text-[var(--neg)]" : "bg-[var(--warn-bg)] text-[var(--warn-ink)]"
+            }`}
+          >
+            <span
+              aria-hidden
+              className={`h-2.5 w-2.5 shrink-0 rounded-full ${budgetLine.level === "over" ? "bg-[var(--neg)]" : "bg-[var(--warn)]"}`}
+            />
+            {budgetLine.text}
+          </p>
+        ) : (
+          <p className="text-sm text-[var(--ink-2)]">{budgetLine.text}</p>
+        ))}
       {error && <p className="text-sm text-[var(--neg)]">{error}</p>}
       <Link href="/dashboard" className="flex min-h-14 items-center justify-center rounded-2xl bg-[var(--brand)] text-[17px] font-extrabold text-[var(--primary-foreground)]">
         Done
