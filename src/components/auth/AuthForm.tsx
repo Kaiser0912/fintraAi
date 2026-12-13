@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { BrandMark } from "@/components/common/BrandMark";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Loader2, Eye, EyeOff, Mail, CheckCircle2 } from "lucide-react";
 import { createClient } from "@/utils/supabase/client";
@@ -141,8 +142,9 @@ export function AuthForm({ mode }: { mode: Mode }) {
       {/* Brand */}
       <Link
         href="/"
-        className="font-display mb-8 block text-center text-2xl font-semibold tracking-tight text-[var(--ink)]"
+        className="font-display mb-8 flex flex-col items-center gap-3 text-2xl font-semibold tracking-tight text-[var(--ink)]"
       >
+        <BrandMark size={56} />
         Fintra
       </Link>
 
