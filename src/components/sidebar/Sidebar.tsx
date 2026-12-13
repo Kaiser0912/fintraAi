@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useAuth } from "@/components/auth/AuthProvider";
 import { getUserDisplay } from "@/utils/userDisplay";
+import { BrandMark } from "@/components/common/BrandMark";
 import { NAV_TABS, isActive, useNeedsPurposeCount } from "./nav";
 import { OPEN_PAY_SOMEONE } from "@/components/pay/PaySomeoneDialog";
 
@@ -52,9 +53,7 @@ export function Sidebar() {
       aria-label="Sidebar navigation"
     >
       <Link href="/dashboard" className="flex items-center gap-2.5 px-1">
-        <span aria-hidden className="flex h-[38px] w-[38px] items-center justify-center rounded-xl bg-[var(--brand)] text-xl font-extrabold text-[var(--primary-foreground)]">
-          f
-        </span>
+        <BrandMark size={38} />
         <span className="text-[22px] font-extrabold tracking-tight text-[var(--ink)]">Fintra</span>
       </Link>
 

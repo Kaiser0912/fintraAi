@@ -1,10 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
   <rect width="108" height="108" rx="24" fill="#3355e0"/>
-  <g transform="translate(54,54) scale(1.35) translate(-54,-54)">
-    <g fill="none" stroke="#ffffff" stroke-linecap="round" transform="translate(0,-3)">
-      <path d="M50 77 V48 A11 11 0 0 1 61 37 H65" stroke-width="10.5"/>
-      <path d="M42 54 H60" stroke-width="9.5"/>
-      <circle cx="66" cy="72" r="5.5" fill="#3ddc8f" stroke="none"/>
-    </g>
+  <g transform="translate(54,54) scale(1.25) translate(-54,-54)">
+    <path fill="#ffffff" fill-rule="evenodd" d="M35 26 H73 A5 5 0 0 1 78 31 V81 L72 76 L66 81 L60 76 L54 81 L48 76 L42 81 L36 76 L30 81 V31 A5 5 0 0 1 35 26 Z M41 37 A3 3 0 0 0 41 43 H67 A3 3 0 0 0 67 37 Z M41 49 A3 3 0 0 0 41 55 H55 A3 3 0 0 0 55 49 Z"/>
+    <circle cx="65" cy="64" r="6.5" fill="#3ddc8f"/>
   </g>
 </svg>
