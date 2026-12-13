@@ -44,7 +44,6 @@ export default function PayDetailsPage() {
   const [mode, setMode] = useState<Mode>("equal")
   const [people, setPeople] = useState(2)
   const [mine, setMine] = useState("")
-  const [payTo, setPayTo] = useState("") // app-first: optional "paying to"
   const [sheet, setSheet] = useState<"category" | "split" | null>(null)
 
   useEffect(() => {
@@ -66,7 +65,6 @@ export default function PayDetailsPage() {
         setMine(String(d.split.share))
       }
     }
-    if (d.appFirst && d.payeeName) setPayTo(d.payeeName)
     let cancelled = false
     if (d.target.upiId)
       fetch(`/api/payees/suggest?upi=${encodeURIComponent(d.target.upiId)}`, { cache: "no-store" })
@@ -108,7 +106,8 @@ export default function PayDetailsPage() {
   const t = draft.target
   const merchant = looksLikeMerchant(t)
   const appFirst = Boolean(draft.appFirst)
-  const displayName = appFirst ? payTo.trim() : (suggest?.payee?.name ?? draft.payeeName ?? t.name ?? t.upiId)
+  // App-first: you pick the person in the UPI app; the bank SMS names them later.
+  const displayName = appFirst ? "" : (suggest?.payee?.name ?? draft.payeeName ?? t.name ?? t.upiId)
   const qrAmount = merchant ? t.amount : null
   const amountNum = Number(amount || 0)
   const amountOk = Number.isFinite(amountNum) && amountNum > 0 && amountNum <= MAX_AMOUNT
@@ -201,12 +200,6 @@ export default function PayDetailsPage() {
       }
       footer={<BigButton onClick={onPay} disabled={!amountOk || (!!categoryId && !shareOk)}>{payLabel}</BigButton>}
     >
-      {appFirst && (
-        <label className="flex flex-col gap-1.5">
-          <span className="text-[13px] font-bold text-[var(--ink-2)]">Paying to (optional)</span>
-          <input value={payTo} onChange={(e) => setPayTo(e.target.value)} placeholder="Riya, Sharma Kirana…" maxLength={80} className={FIELD} />
-        </label>
-      )}
       <div className="flex flex-col gap-2">
         <label htmlFor="pay-purpose" className="text-[13px] font-bold text-[var(--ink-2)]">
           What is it for?
