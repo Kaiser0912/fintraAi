@@ -9,6 +9,7 @@ import type {
   PaceData,
 } from "@/lib/server/dashboardData";
 import type { SharedSummary } from "@/lib/server/sharedSummary";
+import { readCache, writeCache } from "@/lib/cache";
 
 // ─── Dashboard store — stale-while-revalidate ───────────────────────────────────
 //
@@ -51,6 +52,21 @@ interface DashboardStoreState {
   fetchDashboard: () => Promise<void>;
 }
 
+const fromResponse = (data: DashboardResponse) => ({
+  hydrated: true,
+  totalIncome: data.summary.total.totalIncome,
+  totalExpense: data.summary.total.totalExpense,
+  netBalance: data.summary.total.netBalance,
+  incomeByCategory: data.summary.incomeByCategory,
+  expenseByCategory: data.summary.expenseByCategory,
+  insights: data.insights,
+  trendPoints: data.trends.points,
+  budgets: data.budgets,
+  recentTransactions: data.recent,
+  shared: data.shared ?? null,
+  pace: data.pace ?? null,
+});
+
 // Dedupe concurrent callers (page effect + transaction-added can race).
 let inflight: Promise<void> | null = null;
 
@@ -74,25 +90,18 @@ export const useDashboardStore = create<DashboardStoreState>((set, get) => ({
     if (inflight) return inflight;
 
     inflight = (async () => {
+      // Cold start: paint the last dashboard kept on this phone, then refresh.
+      if (!get().hydrated) {
+        const cached = readCache<DashboardResponse>("dashboard");
+        if (cached) set(fromResponse(cached));
+      }
       if (get().hydrated) set({ isRefreshing: true });
       try {
         const res = await fetch("/api/dashboard");
         if (!res.ok) throw new Error(`Failed to fetch dashboard: ${res.status}`);
         const data: DashboardResponse = await res.json();
-        set({
-          hydrated: true,
-          totalIncome: data.summary.total.totalIncome,
-          totalExpense: data.summary.total.totalExpense,
-          netBalance: data.summary.total.netBalance,
-          incomeByCategory: data.summary.incomeByCategory,
-          expenseByCategory: data.summary.expenseByCategory,
-          insights: data.insights,
-          trendPoints: data.trends.points,
-          budgets: data.budgets,
-          recentTransactions: data.recent,
-          shared: data.shared ?? null,
-          pace: data.pace ?? null,
-        });
+        set(fromResponse(data));
+        writeCache("dashboard", data);
       } catch (error) {
         // Keep whatever stale data is on screen; a failed refresh must not
         // blank the dashboard.

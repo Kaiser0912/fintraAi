@@ -10,6 +10,8 @@ import { useTapConfirm } from "@/lib/useTapConfirm"
 import { Sheet, inr } from "@/components/shared/Sheet"
 import { FilterSheet } from "./FilterSheet"
 import { DATE_OPTS, EMPTY_FILTERS, KIND_OPTS, chips, toParams, type DateOpt, type Filters, type Kind } from "./filters"
+import { readCache, writeCache } from "@/lib/cache"
+import { ACTIVITY_PAGE } from "@/lib/tabData"
 
 interface Category {
   id: string
@@ -34,7 +36,7 @@ interface Tx {
   category: Category | null
 }
 
-const PAGE = 40
+const PAGE = ACTIVITY_PAGE
 
 function dayLabel(iso: string) {
   const d = new Date(iso + "T00:00:00")
@@ -73,11 +75,17 @@ export function ActivityScreen() {
   const reqId = useRef(0)
 
   useEffect(() => {
+    const cached = readCache<Category[]>("categories")
+    if (cached) setCategories(cached)
     Promise.all([
       fetch("/api/categories?type=expense").then((r) => (r.ok ? r.json() : [])),
       fetch("/api/categories?type=income").then((r) => (r.ok ? r.json() : [])),
     ])
-      .then(([e, i]) => setCategories([...e, ...i]))
+      .then(([e, i]) => {
+        const all = [...e, ...i]
+        setCategories(all)
+        if (all.length) writeCache("categories", all)
+      })
       .catch(() => {})
   }, [])
 
@@ -90,8 +98,18 @@ export function ActivityScreen() {
     async (pageNo: number) => {
       const my = ++reqId.current
       const p = toParams(filters, query)
+      // The unfiltered first page is kept on the phone: Activity opens on it
+      // instantly while the fresh copy loads (instant tabs).
+      const cacheKey = pageNo === 1 && p.toString() === "" ? "activity" : null
       p.set("page", String(pageNo))
       p.set("limit", String(PAGE))
+      if (cacheKey) {
+        const cached = readCache<{ data: Tx[]; total: number }>(cacheKey)
+        if (cached) {
+          setRows((prev) => prev ?? cached.data)
+          setTotal((prev) => prev || cached.total)
+        }
+      }
       try {
         const res = await fetch(`/api/transactions?${p}`, { cache: "no-store" })
         if (!res.ok) throw new Error()
@@ -99,6 +117,7 @@ export function ActivityScreen() {
         if (my !== reqId.current) return
         setRows((prev) => (pageNo === 1 ? j.data : [...(prev ?? []), ...j.data]))
         setTotal(j.pagination?.total ?? 0)
+        if (cacheKey) writeCache(cacheKey, { data: j.data, total: j.pagination?.total ?? 0 })
         setPage(pageNo)
       } catch {
         if (my === reqId.current && pageNo === 1) setRows([])
