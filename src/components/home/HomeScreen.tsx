@@ -16,6 +16,7 @@ import { useQuickAdd } from "@/components/common/QuickAddProvider"
 import { useDashboardStore } from "@/store/dashboardStore"
 import { BudgetModal, type EditingBudget } from "@/components/dashboard/BudgetModal"
 import { BudgetAlertsCard } from "@/components/home/BudgetAlertsCard"
+import { WeeklySummaryCard } from "@/components/home/WeeklySummaryCard"
 import { PendingPaymentsCard } from "@/components/dashboard/PendingPaymentsCard"
 import { useNeedsPurposeCount } from "@/components/sidebar/nav"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -196,6 +197,9 @@ export function HomeScreen() {
 
       {/* Budgets at 80% or over (FIN-44) */}
       {hydrated && <BudgetAlertsCard budgets={budgets} />}
+
+      {/* Mondays, or from the weekly notification (FIN-46) */}
+      <WeeklySummaryCard />
 
       {/* Desktop (FIN-37): the inbox, labelled inline */}
       <DesktopInbox />
