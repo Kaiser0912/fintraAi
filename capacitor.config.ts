@@ -20,6 +20,13 @@ const config: CapacitorConfig = {
   android: {
     allowMixedContent: false,
   },
+  plugins: {
+    // FIN-45: reminders use the white receipt in the status bar, tinted brand blue.
+    LocalNotifications: {
+      smallIcon: "ic_stat_fintra",
+      iconColor: "#3355E0",
+    },
+  },
 };
 
 export default config;

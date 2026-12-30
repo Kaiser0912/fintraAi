@@ -16,6 +16,7 @@
     "@capacitor/app-launcher": "^8.0.1",
     "@capacitor/browser": "^8.0.5",
     "@capacitor/core": "^8.6.2",
+    "@capacitor/local-notifications": "^8.3.2",
     "@langchain/core": "^1.1.40",
     "@langchain/google-genai": "^2.1.27",
     "@langchain/langgraph": "^1.2.8",

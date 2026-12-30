@@ -10,6 +10,7 @@ import { AiAssistant } from "@/components/common/AiAssistant";
 import { QuickAddProvider } from "@/components/common/QuickAddProvider";
 import { RecurringCatchup } from "@/components/common/RecurringCatchup";
 import { TabPrefetcher } from "@/components/common/TabPrefetcher";
+import { NotificationBridge } from "@/components/common/NotificationBridge";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   return (
@@ -31,6 +32,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <BottomNav />
         <RecurringCatchup />
         <TabPrefetcher />
+        <NotificationBridge />
         <PendingPaymentPrompt />
         <AutoLogPrompt />
         <PaySomeoneDialog />

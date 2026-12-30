@@ -15,6 +15,7 @@ import { InstallSection } from "@/components/settings/InstallSection"
 import { AutoLogSection } from "@/components/settings/AutoLogSection"
 import { PaymentsSection } from "@/components/settings/PaymentsSection"
 import { PrivacySection } from "@/components/settings/PrivacySection"
+import { NotificationsSection } from "@/components/settings/NotificationsSection"
 import Link from "next/link"
 import { useEffect, useState } from "react"
 import { isNativeApp } from "@/lib/native"
@@ -44,6 +45,7 @@ export default function SettingsPage() {
 
         <PaymentsSection />
         <AutoLogSection />
+        <NotificationsSection />
         <RecurringSection />
         <AiSettingsSection />
 

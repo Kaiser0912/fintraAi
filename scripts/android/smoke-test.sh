@@ -240,6 +240,38 @@ case "$shortcuts" in
   *) bad "launcher shortcuts missing (got: '${shortcuts:-none}')";;
 esac
 
+echo "== notifications (FIN-45/47)"
+avail=$(page_eval 'String(window.Capacitor?.isPluginAvailable?.("LocalNotifications"))')
+case "$avail" in
+  *true*) pass "LocalNotifications plugin is in the APK";;
+  *) bad "LocalNotifications plugin missing (got: '${avail:-none}')";;
+esac
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+perm=$(forward_devtools && $CDP eval 'window.Capacitor.Plugins.LocalNotifications.checkPermissions().then(p=>JSON.stringify(p)).catch(e=>"error: "+e.message)' 2>&1 | tr '\n' ' ')
+echo "INFO  notification permission: ${perm:-none}" | tee -a "$RESULTS"
+adb logcat -c 2>/dev/null
+# Fire and forget: the outcome is kept on window and read back after, so a
+# slow promise can't time out the DevTools call.
+page_eval 'window.__smokeNotif="pending"; window.Capacitor.Plugins.LocalNotifications.schedule({notifications:[{id:9901,title:"Fintra smoke",body:"smoke-test reminder",isExactNotification:false,schedule:{at:new Date(Date.now()+3000)}}]}).then(()=>{window.__smokeNotif="scheduled"}).catch(e=>{window.__smokeNotif="error: "+e.message}); "started"' >/dev/null
+sleep 2
+sched=$(forward_devtools && $CDP eval 'window.__smokeNotif' 2>&1 | tr '\n' ' ')
+echo "INFO  schedule: ${sched:-none}" | tee -a "$RESULTS"
+posted=""
+for i in $(seq 1 15); do
+  posted=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -c "smoke-test reminder")
+  [ "${posted:-0}" -gt 0 ] && break
+  sleep 1
+done
+shot 8-notification
+if [ "${posted:-0}" -gt 0 ]; then
+  pass "scheduled notification was posted"
+else
+  bad "scheduled notification never appeared"
+  adb logcat -d 2>/dev/null | grep -iE "LocalNotification|Capacitor/Plugin|AlarmManager|Notification.*fintra" | tail -25 | tee -a "$RESULTS"
+fi
+icon=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -A30 "pkg=$PKG" | grep -m1 -oE "icon=Icon\([^)]*\)")
+echo "INFO  notification icon: ${icon:-unknown}" | tee -a "$RESULTS"
+page_eval 'window.Capacitor.Plugins.LocalNotifications.cancel({notifications:[{id:9901}]}).then(()=>"ok")' >/dev/null
 echo "== offline screen (FIN-48)"
 adb shell am force-stop "$PKG"
 adb shell cmd connectivity airplane-mode enable >/dev/null 2>&1
