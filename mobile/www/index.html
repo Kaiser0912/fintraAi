@@ -69,8 +69,18 @@
         }
         go();
       });
-      // Back online: go straight back to Fintra.
+      // Back online: go straight back to Fintra. Android's WebView doesn't
+      // always fire "online", so also check quietly every few seconds.
       window.addEventListener("online", go);
+      var checking = false;
+      setInterval(function () {
+        if (checking || btn.disabled) return;
+        checking = true;
+        fetch(APP, { mode: "no-cors", cache: "no-store" })
+          .then(go)
+          .catch(function () {})
+          .then(function () { checking = false; });
+      }, 4000);
     })();
   </script>
 </body>
