@@ -75,6 +75,9 @@ export async function syncLabelReminder(waiting: number) {
           title: "Label your payments",
           body: plan.body,
           schedule: { at: plan.at, allowWhileIdle: true },
+          // Inexact on purpose: an exact alarm needs a permission sideloaded apps
+          // lack, and the plugin would open Android settings to ask for it.
+          isExactNotification: false,
           extra: { url: "/dashboard" },
         },
       ],
@@ -96,6 +99,9 @@ export async function syncWeeklySummary() {
           body: "See what you spent last week and where it went.",
           // Capacitor weekdays: 1 = Sunday, 2 = Monday
           schedule: { on: { weekday: 2, hour: 9, minute: 0 }, allowWhileIdle: true },
+          // Inexact on purpose: an exact alarm needs a permission sideloaded apps
+          // lack, and the plugin would open Android settings to ask for it.
+          isExactNotification: false,
           extra: { url: "/dashboard?week=1" },
         },
       ],

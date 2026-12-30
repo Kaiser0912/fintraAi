@@ -252,7 +252,7 @@ echo "INFO  notification permission: ${perm:-none}" | tee -a "$RESULTS"
 adb logcat -c 2>/dev/null
 # Fire and forget: the outcome is kept on window and read back after, so a
 # slow promise can't time out the DevTools call.
-page_eval 'window.__smokeNotif="pending"; window.Capacitor.Plugins.LocalNotifications.schedule({notifications:[{id:9901,title:"Fintra smoke",body:"smoke-test reminder",schedule:{at:new Date(Date.now()+3000)}}]}).then(()=>{window.__smokeNotif="scheduled"}).catch(e=>{window.__smokeNotif="error: "+e.message}); "started"' >/dev/null
+page_eval 'window.__smokeNotif="pending"; window.Capacitor.Plugins.LocalNotifications.schedule({notifications:[{id:9901,title:"Fintra smoke",body:"smoke-test reminder",isExactNotification:false,schedule:{at:new Date(Date.now()+3000)}}]}).then(()=>{window.__smokeNotif="scheduled"}).catch(e=>{window.__smokeNotif="error: "+e.message}); "started"' >/dev/null
 sleep 2
 sched=$(forward_devtools && $CDP eval 'window.__smokeNotif' 2>&1 | tr '\n' ' ')
 echo "INFO  schedule: ${sched:-none}" | tee -a "$RESULTS"
