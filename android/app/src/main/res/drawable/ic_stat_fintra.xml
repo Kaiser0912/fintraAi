@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Status-bar icon for Fintra notifications (FIN-45): the receipt mark as a
+     white silhouette (Android tints it). The two lines are cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M35,22 H73 A5,5 0 0 1 78,27 V86 L72,81 L66,86 L60,81 L54,86 L48,81 L42,86 L36,81 L30,86 V27 A5,5 0 0 1 35,22 Z M41,34 A3,3 0 0 0 41,40 H67 A3,3 0 0 0 67,34 Z M41,47 A3,3 0 0 0 41,53 H55 A3,3 0 0 0 55,47 Z" />
+</vector>
