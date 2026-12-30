@@ -240,6 +240,27 @@ case "$shortcuts" in
   *) bad "launcher shortcuts missing (got: '${shortcuts:-none}')";;
 esac
 
+echo "== notifications (FIN-45/47)"
+avail=$(page_eval 'String(window.Capacitor?.isPluginAvailable?.("LocalNotifications"))')
+case "$avail" in
+  *true*) pass "LocalNotifications plugin is in the APK";;
+  *) bad "LocalNotifications plugin missing (got: '${avail:-none}')";;
+esac
+adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
+sched=$(page_eval 'window.Capacitor.Plugins.LocalNotifications.schedule({notifications:[{id:9901,title:"Fintra smoke",body:"smoke-test reminder",schedule:{at:new Date(Date.now()+3000)}}]}).then(()=>"scheduled").catch(e=>"error: "+e.message)')
+echo "INFO  schedule: $sched" | tee -a "$RESULTS"
+posted=""
+for i in $(seq 1 15); do
+  posted=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -c "smoke-test reminder")
+  [ "${posted:-0}" -gt 0 ] && break
+  sleep 1
+done
+shot 8-notification
+[ "${posted:-0}" -gt 0 ] && pass "scheduled notification was posted" || bad "scheduled notification never appeared"
+icon=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -A30 "pkg=$PKG" | grep -m1 -oE "icon=Icon\([^)]*\)")
+echo "INFO  notification icon: ${icon:-unknown}" | tee -a "$RESULTS"
+page_eval 'window.Capacitor.Plugins.LocalNotifications.cancel({notifications:[{id:9901}]}).then(()=>"ok")' >/dev/null
+
 echo "== crashes"
 adb logcat -d -b crash > "$OUT/crash.txt" 2>/dev/null
 if grep -q "$PKG" "$OUT/crash.txt"; then bad "app crashed (see crash.txt)"; grep -m5 -A5 "$PKG" "$OUT/crash.txt" | tee -a "$RESULTS"; else pass "no app crashes"; fi

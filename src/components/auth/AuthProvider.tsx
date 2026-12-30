@@ -47,6 +47,8 @@ export function AuthProvider({
     // Android app: stop reading bank SMS and drop anything waiting, so the
     // next person to sign in on this phone never gets your payments (FIN-21).
     await import("@/lib/autoLog").then((m) => m.setSmsReading(false)).catch(() => {});
+    // ...and drop scheduled reminders about your payments (FIN-45).
+    await import("@/lib/notifications").then((m) => m.cancelAllNotifications()).catch(() => {});
     await supabase.auth.signOut();
     clearCache();
     setUser(null);
