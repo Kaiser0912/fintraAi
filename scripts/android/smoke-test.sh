@@ -247,8 +247,15 @@ case "$avail" in
   *) bad "LocalNotifications plugin missing (got: '${avail:-none}')";;
 esac
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS >/dev/null 2>&1
-sched=$(page_eval 'window.Capacitor.Plugins.LocalNotifications.schedule({notifications:[{id:9901,title:"Fintra smoke",body:"smoke-test reminder",schedule:{at:new Date(Date.now()+3000)}}]}).then(()=>"scheduled").catch(e=>"error: "+e.message)')
-echo "INFO  schedule: $sched" | tee -a "$RESULTS"
+perm=$(forward_devtools && $CDP eval 'window.Capacitor.Plugins.LocalNotifications.checkPermissions().then(p=>JSON.stringify(p)).catch(e=>"error: "+e.message)' 2>&1 | tr '\n' ' ')
+echo "INFO  notification permission: ${perm:-none}" | tee -a "$RESULTS"
+adb logcat -c 2>/dev/null
+# Fire and forget: the outcome is kept on window and read back after, so a
+# slow promise can't time out the DevTools call.
+page_eval 'window.__smokeNotif="pending"; window.Capacitor.Plugins.LocalNotifications.schedule({notifications:[{id:9901,title:"Fintra smoke",body:"smoke-test reminder",schedule:{at:new Date(Date.now()+3000)}}]}).then(()=>{window.__smokeNotif="scheduled"}).catch(e=>{window.__smokeNotif="error: "+e.message}); "started"' >/dev/null
+sleep 2
+sched=$(forward_devtools && $CDP eval 'window.__smokeNotif' 2>&1 | tr '\n' ' ')
+echo "INFO  schedule: ${sched:-none}" | tee -a "$RESULTS"
 posted=""
 for i in $(seq 1 15); do
   posted=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -c "smoke-test reminder")
@@ -256,7 +263,12 @@ for i in $(seq 1 15); do
   sleep 1
 done
 shot 8-notification
-[ "${posted:-0}" -gt 0 ] && pass "scheduled notification was posted" || bad "scheduled notification never appeared"
+if [ "${posted:-0}" -gt 0 ]; then
+  pass "scheduled notification was posted"
+else
+  bad "scheduled notification never appeared"
+  adb logcat -d 2>/dev/null | grep -iE "LocalNotification|Capacitor/Plugin|AlarmManager|Notification.*fintra" | tail -25 | tee -a "$RESULTS"
+fi
 icon=$(adb shell dumpsys notification --noredact 2>/dev/null | grep -A30 "pkg=$PKG" | grep -m1 -oE "icon=Icon\([^)]*\)")
 echo "INFO  notification icon: ${icon:-unknown}" | tee -a "$RESULTS"
 page_eval 'window.Capacitor.Plugins.LocalNotifications.cancel({notifications:[{id:9901}]}).then(()=>"ok")' >/dev/null
