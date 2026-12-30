@@ -240,6 +240,35 @@ case "$shortcuts" in
   *) bad "launcher shortcuts missing (got: '${shortcuts:-none}')";;
 esac
 
+echo "== offline screen (FIN-48)"
+adb shell am force-stop "$PKG"
+adb shell cmd connectivity airplane-mode enable >/dev/null 2>&1
+sleep 3
+adb shell am start -W -n "$PKG/.MainActivity" >/dev/null 2>&1
+title=""
+for i in $(seq 1 30); do
+  title=$(page_eval 'document.title')
+  case "$title" in *offline*) break;; esac
+  sleep 1
+done
+shot 9-offline
+case "$title" in
+  *offline*) pass "no connection shows Fintra's offline page ($title)";;
+  *) bad "offline page not shown (title: '${title:-none}', url: '$(webview_url)')";;
+esac
+adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1
+# Back online: the page should take you back to Fintra by itself.
+back=""
+for i in $(seq 1 45); do
+  back=$(webview_url)
+  case "$back" in *fintra-ai-xi.vercel.app*) break;; esac
+  sleep 1
+done
+case "$back" in
+  *fintra-ai-xi.vercel.app*) pass "back online, the app reconnects on its own ($back)";;
+  *) bad "app did not reconnect after the network returned (url: '${back:-none}')";;
+esac
+
 echo "== crashes"
 adb logcat -d -b crash > "$OUT/crash.txt" 2>/dev/null
 if grep -q "$PKG" "$OUT/crash.txt"; then bad "app crashed (see crash.txt)"; grep -m5 -A5 "$PKG" "$OUT/crash.txt" | tee -a "$RESULTS"; else pass "no app crashes"; fi

@@ -13,6 +13,9 @@ const config: CapacitorConfig = {
     cleartext: false,
     // Stay inside the app for Fintra and its Supabase auth calls.
     allowNavigation: ["fintra-ai-xi.vercel.app", "*.supabase.co"],
+    // FIN-48: no connection → the bundled offline page (mobile/www) instead of
+    // Android's "Webpage not available".
+    errorPath: "index.html",
   },
   android: {
     allowMixedContent: false,
